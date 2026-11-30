@@ -23,6 +23,32 @@ class CustomShapeMarkerDetectorTest {
             }
         }
 
+        /** Solid dark rectangle covering [x0, x1) x [y0, y1). */
+        fun rect(x0: Int, y0: Int, x1: Int, y1: Int, value: Int = 0x20) {
+            for (y in y0 until y1) for (x in x0 until x1) pixels[y * stride + x] = value.toByte()
+        }
+
+        /** Hollow square outline of side [size] and stroke [stroke] centred at the point. */
+        fun outline(cx: Int, cy: Int, size: Int, stroke: Int) {
+            val x0 = cx - size / 2; val y0 = cy - size / 2
+            val x1 = x0 + size; val y1 = y0 + size
+            rect(x0, y0, x1, y0 + stroke)
+            rect(x0, y1 - stroke, x1, y1)
+            rect(x0, y0, x0 + stroke, y1)
+            rect(x1 - stroke, y0, x1, y1)
+        }
+
+        /**
+         * Four marks of different sizes, each off a different distance from its
+         * corner, so that every rotation sends each one to a distinct place.
+         */
+        fun unevenCorners() {
+            square(80, 60, 30)
+            square(540, 70, 36)
+            square(570, 400, 24)
+            square(100, 430, 40)
+        }
+
         fun fourCorners(size: Int = 30) {
             square(80, 60, size)
             square(width - 80, 60, size)
@@ -73,18 +99,117 @@ class CustomShapeMarkerDetectorTest {
         assertEquals(4, sheet.detect(detector).markerCount)
     }
 
+    private fun assertMarkers(result: MarkerResult, vararg expected: Pair<Float, Float>) {
+        assertEquals(4, result.markerCount)
+        assertEquals(listOf(0, 1, 2, 3), result.markers.map { it.id })
+        result.markers.forEachIndexed { id, marker ->
+            assertEquals(expected[id].first, marker.centerX, 4f, "centerX of id $id")
+            assertEquals(expected[id].second, marker.centerY, 4f, "centerY of id $id")
+        }
+    }
+
     @Test
-    fun `rotation maps shapes into the rotated frame`() {
-        val sheet = Sheet(640, 480).also { it.fourCorners() }
+    fun `rotation 0 keeps the uneven sheet as it is`() {
+        val sheet = Sheet(640, 480).also { it.unevenCorners() }
+
+        val result = sheet.detect(detector, rotation = 0)
+
+        assertEquals(640, result.frameWidth)
+        assertEquals(480, result.frameHeight)
+        assertMarkers(result, 80f to 60f, 540f to 70f, 570f to 400f, 100f to 430f)
+    }
+
+    @Test
+    fun `rotation 90 maps every shape into the rotated frame`() {
+        val sheet = Sheet(640, 480).also { it.unevenCorners() }
 
         val result = sheet.detect(detector, rotation = 90)
 
-        assertEquals(4, result.markerCount)
         assertEquals(480, result.frameWidth)
         assertEquals(640, result.frameHeight)
-        // 90 degrees clockwise: source top-left (80, 60) lands at (480 - 60, 80).
-        val tr = result.markers[1]
-        assertEquals(420f, tr.centerX, 4f); assertEquals(80f, tr.centerY, 4f)
+        // 90 degrees clockwise: source (x, y) lands at (480 - y, x).
+        assertMarkers(result, 50f to 100f, 420f to 80f, 410f to 540f, 80f to 570f)
+    }
+
+    @Test
+    fun `rotation 180 maps every shape into the rotated frame`() {
+        val sheet = Sheet(640, 480).also { it.unevenCorners() }
+
+        val result = sheet.detect(detector, rotation = 180)
+
+        assertEquals(640, result.frameWidth)
+        assertEquals(480, result.frameHeight)
+        // 180 degrees: source (x, y) lands at (640 - x, 480 - y).
+        assertMarkers(result, 70f to 80f, 540f to 50f, 560f to 420f, 100f to 410f)
+    }
+
+    @Test
+    fun `rotation 270 maps every shape into the rotated frame`() {
+        val sheet = Sheet(640, 480).also { it.unevenCorners() }
+
+        val result = sheet.detect(detector, rotation = 270)
+
+        assertEquals(480, result.frameWidth)
+        assertEquals(640, result.frameHeight)
+        // 270 degrees clockwise: source (x, y) lands at (y, 640 - x).
+        assertMarkers(result, 70f to 100f, 400f to 70f, 430f to 540f, 60f to 560f)
+    }
+
+    @Test
+    fun `rotation 270 reports each outer paper corner`() {
+        val sheet = Sheet(640, 480).also { it.unevenCorners() }
+
+        val (tl, tr, br, bl) = sheet.detect(detector, rotation = 270).markers
+
+        // Source mark (540, 70) size 36 becomes TL, box x 52..88, y 82..118.
+        assertEquals(52f, tl.corners[0].first, 6f); assertEquals(82f, tl.corners[0].second, 6f)
+        // Source mark (570, 400) size 24 becomes TR, box x 388..412, y 58..82.
+        assertEquals(412f, tr.corners[1].first, 6f); assertEquals(58f, tr.corners[1].second, 6f)
+        // Source mark (100, 430) size 40 becomes BR, box x 410..450, y 520..560.
+        assertEquals(450f, br.corners[2].first, 6f); assertEquals(560f, br.corners[2].second, 6f)
+        // Source mark (80, 60) size 30 becomes BL, box x 45..75, y 545..575.
+        assertEquals(45f, bl.corners[3].first, 6f); assertEquals(575f, bl.corners[3].second, 6f)
+    }
+
+    @Test
+    fun `one mark far larger than the others does not lock`() {
+        val sheet = Sheet(640, 480)
+        sheet.square(80, 60, 30); sheet.square(560, 60, 30); sheet.square(80, 420, 30)
+        // 110 px square: over 12 times the area of the 30 px ones, under the size limit.
+        sheet.square(540, 400, 110)
+
+        assertFalse(sheet.detect(detector).isTracking)
+    }
+
+    @Test
+    fun `marks each covering too much of the frame do not lock`() {
+        val sheet = Sheet(640, 480)
+        // Four even 140 px squares: each over 5 % of the frame.
+        listOf(100 to 100, 540 to 100, 540 to 380, 100 to 380).forEach { (x, y) ->
+            sheet.square(x, y, 140)
+        }
+
+        assertFalse(sheet.detect(detector).isTracking)
+    }
+
+    @Test
+    fun `a thin elongated mark does not lock`() {
+        val sheet = Sheet(640, 480)
+        sheet.square(80, 60, 30); sheet.square(560, 60, 30); sheet.square(80, 420, 30)
+        // A 120 x 8 stroke: aspect 15, area close to the squares'.
+        sheet.rect(500, 416, 620, 424)
+
+        assertFalse(sheet.detect(detector).isTracking)
+    }
+
+    @Test
+    fun `a hollow outline does not lock`() {
+        val sheet = Sheet(640, 480)
+        sheet.square(80, 60, 30); sheet.square(560, 60, 30); sheet.square(80, 420, 30)
+        // 60 px outline with a 4 px stroke: a quarter of its box is ink.
+        sheet.outline(560, 420, 60, 4)
+
+        assertFalse(sheet.detect(detector).isTracking)
     }
 
     @Test
