@@ -1,5 +1,8 @@
 package io.github.jn0v.traceglass
 
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -21,6 +24,74 @@ class ReleaseSigningTest {
     }
 
     private fun appBuildScript(): String = File(repoRoot(), "app/build.gradle.kts").readText()
+
+    // Drives the project's own build with Gradle TestKit, in the repository root, with every
+    // TRACEGLASS_* variable of the machine removed and only `env` set on top of the rest of the
+    // environment (PATH, JAVA_HOME, ANDROID_HOME ...).
+    private fun runGradle(task: String, env: Map<String, String>, expectFailure: Boolean): BuildResult {
+        val clean = System.getenv().filterKeys { !it.startsWith("TRACEGLASS_") } + env
+        val runner = GradleRunner.create()
+            .withProjectDir(repoRoot())
+            .withArguments("--console=plain", "--offline", task)
+            .withEnvironment(clean)
+        return if (expectFailure) runner.buildAndFail() else runner.build()
+    }
+
+    // Given the tag 1.2.3,
+    // When the build computes the version code,
+    // Then it is 10203.
+    // Given the tag 1.2.100,
+    // Then the build fails with a message saying the version is not major.minor.patch.
+    @Test
+    fun `the version code comes from the tag`() {
+        val ok = runGradle(
+            ":app:generateReleaseBuildConfig",
+            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.3"),
+            expectFailure = false
+        )
+        val generated = File(repoRoot(), "app/build/generated/source/buildConfig/release")
+            .walkTopDown()
+            .first { it.name == "BuildConfig.java" }
+            .readText()
+        val versionCode = Regex("""VERSION_CODE\s*=\s*(\d+)""").find(generated)?.groupValues?.get(1)
+        assertEquals("10203", versionCode, "the version code of tag 1.2.3:\n${ok.output}")
+
+        val bad = runGradle(
+            ":app:generateReleaseBuildConfig",
+            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.100"),
+            expectFailure = true
+        )
+        assertTrue(
+            bad.output.contains("not major.minor.patch"),
+            "the failure must say the version is not major.minor.patch:\n${bad.output}"
+        )
+    }
+
+    // Given a release build with a version and no signing variables,
+    // When it runs,
+    // Then it fails before producing an APK, and the message names each missing variable.
+    @Test
+    fun `a release without signing variables fails naming each one`() {
+        val start = System.currentTimeMillis()
+        val result = runGradle(
+            ":app:verifyReleaseSigning",
+            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.3"),
+            expectFailure = true
+        )
+        listOf(
+            "TRACEGLASS_KEYSTORE_FILE",
+            "TRACEGLASS_KEYSTORE_PASSWORD",
+            "TRACEGLASS_KEY_ALIAS",
+            "TRACEGLASS_KEY_PASSWORD"
+        ).forEach { name ->
+            assertTrue(result.output.contains(name), "the failure message must name $name:\n${result.output}")
+        }
+        val produced = File(repoRoot(), "app/build/outputs/apk")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "apk" && it.lastModified() >= start }
+            .toList()
+        assertTrue(produced.isEmpty(), "no APK may be produced, found $produced")
+    }
 
     // Given a `v*` tag pushed,
     // When the release workflow runs,
