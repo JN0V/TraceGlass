@@ -107,6 +107,13 @@ if (taggedVersionName != null) {
     }
 }
 
+// ReleaseSigningTest runs this build with Gradle TestKit, `--offline`: point TestKit at the
+// Gradle user home of the outer build, so the nested build finds the plugins and libraries
+// already downloaded instead of an empty temporary cache.
+tasks.withType<Test>().configureEach {
+    systemProperty("org.gradle.testkit.dir", gradle.gradleUserHomeDir.absolutePath)
+}
+
 tasks.whenTaskAdded {
     if (name.contains("ArtProfile")) {
         enabled = false
@@ -138,6 +145,8 @@ dependencies {
     testRuntimeOnly(libs.junit5.engine)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    // ReleaseSigningTest drives this build with Gradle TestKit.
+    testImplementation(gradleTestKit())
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
