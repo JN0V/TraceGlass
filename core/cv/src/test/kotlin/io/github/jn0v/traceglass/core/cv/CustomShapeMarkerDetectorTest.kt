@@ -228,6 +228,38 @@ class CustomShapeMarkerDetectorTest {
         assertFalse(sheet.detect(detector).isTracking)
     }
 
+    // The 640 x 480 frame is worked on at half size. 32 px corner marks on even
+    // coordinates become 16 x 16 = 256 working pixels, so half the smallest of
+    // the four is 128; the extra marks below are sized against that.
+
+    @Test
+    fun `an extra valid mark well under half the size of the four is ignored`() {
+        val sheet = Sheet(640, 480).also { it.fourCorners(size = 32) }
+        // 16 x 16 source px: 8 x 8 = 64 working px, a quarter of a corner mark,
+        // still above the minimum area, so it is a candidate.
+        sheet.rect(312, 232, 328, 248)
+
+        assertMarkers(sheet.detect(detector), 80f to 60f, 560f to 60f, 560f to 420f, 80f to 420f)
+    }
+
+    @Test
+    fun `an extra valid mark just under half the size of the four is ignored`() {
+        val sheet = Sheet(640, 480).also { it.fourCorners(size = 32) }
+        // 24 x 20 source px: 12 x 10 = 120 working px, under 128.
+        sheet.rect(308, 230, 332, 250)
+
+        assertMarkers(sheet.detect(detector), 80f to 60f, 560f to 60f, 560f to 420f, 80f to 420f)
+    }
+
+    @Test
+    fun `an extra mark just over half the size of the four is ambiguous`() {
+        val sheet = Sheet(640, 480).also { it.fourCorners(size = 32) }
+        // 24 x 22 source px: 12 x 11 = 132 working px, over 128.
+        sheet.rect(308, 230, 332, 252)
+
+        assertFalse(sheet.detect(detector).isTracking)
+    }
+
     @Test
     fun `small specks next to the shapes are ignored`() {
         val sheet = Sheet(640, 480).also { it.fourCorners() }
