@@ -1,14 +1,14 @@
 # workline on a fork's pull request — copy to .github/workflows/workline-fork.yml,
 # beside workline.yml.
 #
-# A pull request from a fork gets no secret and no right to write: workline.yml
-# only judges it, with no agent, and leaves its report as an artifact. This
-# workflow runs once that one is done, from the repository's side, with one
-# right: to comment on pull requests. It runs nothing from the fork, and
-# reads the report as text a fork could have written (docs/research/
-# ci-and-forge.md): the pull request it names must have the commit judged as
-# its head; mentions are defused; one comment is kept, edited on each run.
-# A run a newer push cancelled is not commented: the newer one is.
+# Once workline.yml judged a fork's pull request, with no agent, this
+# workflow comments its report, from the repository's side, its one right
+# to comment. It runs nothing from the fork and reads the report as text a
+# fork could have written: the pull request it names must have the judged
+# commit as its head, mentions are defused. One comment kept, edited on
+# each run; a report longer than a comment holds is cut there, the rest in
+# its run's workline-report artifact. A run a newer push cancelled is not
+# commented: the newer one is.
 name: workline fork
 on:
   workflow_run:
@@ -36,6 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.event.workflow_run.html_url }}
         run: |
           n=$(head -c 12 report/number | tr -cd 0-9)
           [ -n "$n" ] || { echo "no pull request number"; exit 1; }
@@ -47,6 +48,10 @@ jobs:
           { echo "$marker"
             head -c 60000 report/report.md | sed 's/@/@\xe2\x80\x8b/g'
             echo
+            # A comment holds 65,536 characters: past it, the rest is
+            # the run's artifact, said; no report, nothing said of it.
+            [ ! -s report/report.md ] || [ "$(wc -c < report/report.md)" -le 60000 ] ||
+              echo "_The report runs past what a comment holds: the rest is in the \`workline-report\` artifact of [its run]($RUN)._"
             echo "_From a fork, nothing is pushed: a maintainer applies what is right._"
           } > body.md
           id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" --paginate \

@@ -24,17 +24,19 @@ roles:
       proof-command: './gradlew --console=plain $(echo {packages} | sed -E ''s#\./##g; s#/#:#g; s#([^ ]+)#:\1:testDebugUnitTest#g'')'
   reviewer:
     settings:
-      # A verified important finding of these lenses holds the merge: the
-      # owner was finding them after the line had them and let them pass.
-      # The other lenses warn.
-      ai-findings: {correctness: block, intent: block, tests: block}
-      # Lines of the files changed a lens reads whole (600 shipped): misses
-      # sat outside the hunks.
+      # A BLOCK of the reader, the one call that reads a change, holds the
+      # merge: correctness, intent and tests defects among them; the owner
+      # was finding those after the line had them and let them pass. Its
+      # WARN, and the spec lenses' findings, warn.
+      ai-findings: {verifier: block}
+      # Lines of the code a spec names, given to the spec lenses (600
+      # shipped). The reader of a change reads it whole, in parts past one
+      # call, whatever this says.
       code-lines-max: 3000
-      # Whole files make a change take more calls: up to 4 parts, and the
-      # tokens of a run to match, as workline's own line has them (2 and
-      # 300k shipped). Caps, not a spend.
-      parts-max: 4
+      # The tokens a run may spend, all its calls (300k shipped): a cap,
+      # not a spend. Once its first part is asked, a change is read to its
+      # last part whatever is left. Past the cap, a run asks nothing more,
+      # and does not record the commits as reviewed.
       ai-max-tokens: 600000
 
 routing:
