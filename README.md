@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/JN0V/TraceGlass/actions/workflows/ci.yml/badge.svg)](https://github.com/JN0V/TraceGlass/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-[![Android API](https://img.shields.io/badge/API-33%2B-green.svg)](https://developer.android.com/about/versions/13)
+[![Android API](https://img.shields.io/badge/API-31%2B-green.svg)](https://developer.android.com/about/versions/12)
 
 A free, open-source Android app that overlays a semi-transparent reference image on the live camera feed, enabling users to trace drawings on paper in augmented reality.
 
@@ -70,7 +70,7 @@ See the [Documentation](#documentation) section below for detailed references.
 - **DI:** Koin
 - **Image loading:** Coil
 - **State management:** StateFlow + MVVM
-- **Min SDK:** 33 (Android 13)
+- **Min SDK:** 31 (Android 12)
 - **Target SDK:** 36
 
 ## Roadmap

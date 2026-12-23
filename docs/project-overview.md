@@ -16,7 +16,7 @@ TraceGlass is an Android app that turns a phone into a camera lucida — a drawi
 | **Secondary Language** | C++17 (JNI/OpenCV) |
 | **UI Framework** | Jetpack Compose (Material 3) |
 | **Build System** | Gradle 8.12, AGP 8.8.2 |
-| **Min SDK** | 33 (Android 13) |
+| **Min SDK** | 31 (Android 12) |
 | **Target SDK** | 36 (Android 16) |
 | **License** | GPL v3 |
 
