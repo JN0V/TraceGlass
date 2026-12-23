@@ -1,0 +1,23 @@
+# The files that define oversight and authority: a pull request changing
+# one waits for the owner's label workline:accepted, and workline's
+# developer changes none of them. Every other file takes the line's normal
+# path. GitHub's required code-owner review stays off: an author cannot
+# approve their own pull request.
+
+# This list.
+/CODEOWNERS @JN0V
+
+# What runs the checks, signs a release and holds the App's key.
+/.github/ @JN0V
+
+# workline's config: routing, gates, each role's settings.
+/.workline/ @JN0V
+
+# What steers agents, once there is one.
+/AGENTS.md @JN0V
+/CLAUDE.md @JN0V
+
+# The Gradle that every build downloads and runs.
+/gradle/wrapper/ @JN0V
+/gradlew @JN0V
+/gradlew.bat @JN0V
