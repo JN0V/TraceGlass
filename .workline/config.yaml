@@ -48,6 +48,8 @@ routing:
   events: {pre-push: [committer, documentalist], merge-request: [committer, documentalist, tester, reviewer],
     schedule: [documentalist, product-owner, reviewer], issue: [product-owner, reviewer, tester, developer]}
 
-# Cautious: the forge merges only what the owner accepted with the
-# label workline:accepted; nothing merges alone.
-merge: {autonomy: cautious}
+# Normal: workline's own docs and a reproduced bug's fix merge with no
+# label once their checks and the review pass; a feature, a task and any
+# other pull request wait for the owner's label workline:accepted. A merge
+# publishes nothing: release.yml runs on a v* tag or by hand.
+merge: {autonomy: normal}
