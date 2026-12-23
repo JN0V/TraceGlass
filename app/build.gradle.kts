@@ -107,6 +107,21 @@ if (taggedVersionName != null) {
     }
 }
 
+// MinSdkDocsTest and ReleaseSigningTest read these files of the repository at run time.
+// Declared as inputs, a change to one of them alone reruns the unit tests instead of
+// leaving them UP-TO-DATE (or taken from the build cache) with the old result.
+tasks.withType<Test>().configureEach {
+    inputs.files(
+        rootProject.file("README.md"),
+        rootProject.file("docs/index.md"),
+        rootProject.file("docs/project-overview.md"),
+        rootProject.file("build.gradle.kts"),
+        file("build.gradle.kts")
+    )
+        .withPropertyName("repositoryFilesReadByTests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.whenTaskAdded {
     if (name.contains("ArtProfile")) {
         enabled = false
