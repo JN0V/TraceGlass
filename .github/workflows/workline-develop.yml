@@ -55,14 +55,15 @@ on:
   # The reconciler, hourly, where no loop dispatches it: a step an event
   # missed. A safety net, not the driver; GitHub runs this schedule late
   # or not at all. Where the loop runs, its tick starts the reconcile
-  # each `routing.timed.reconcile` gap (docs/tick.md), and the schedule's
-  # run keeps that gap too: within it, it reconciles nothing and cancels
-  # itself, not read as a reconcile. No reconcile starts the next one.
+  # each `routing.timed.reconcile` gap, 15 minutes when none is set
+  # (docs/tick.md). The schedule's run keeps a gap set there: within it,
+  # it reconciles nothing and cancels itself, not read as a reconcile;
+  # with none set, it keeps none. No reconcile starts the next one.
   schedule: [{cron: "41 * * * *"}]
 permissions: {}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.5          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
 jobs:
@@ -390,9 +391,10 @@ jobs:
               [ -z "$at" ] && [ "$(printf '%s\n' "$got" | sed -n 1p)" = 100 ] || break
             done
           done
-          # The schedule keeps the line's gap, `routing.timed.reconcile.gap`
-          # minutes since the last reconcile ended, as the tick does; the gap
-          # unread: reconciled, as before. Within it, the run cancels itself,
+          # The schedule keeps the gap set in `routing.timed.reconcile.gap`,
+          # minutes since the last reconcile ended, as the tick does; none
+          # set or unread: reconciled, as before (the tick's shipped 15
+          # minutes are not kept here). Within it, the run cancels itself,
           # never a success the lookup above would count: ended a success, it
           # would restart the gap each hour, and a gap above the hour would
           # starve the schedule's reconcile. The cancel refused, it fails.
