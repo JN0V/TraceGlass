@@ -48,8 +48,10 @@ routing:
   events: {pre-push: [committer, documentalist], merge-request: [committer, documentalist, tester, reviewer],
     schedule: [documentalist, product-owner, reviewer], issue: [product-owner, reviewer, tester, developer]}
 
-# Normal: workline's own docs and a reproduced bug's fix merge with no
-# label once their checks and the review pass; a feature, a task and any
-# other pull request wait for the owner's label workline:accepted. A merge
-# publishes nothing: release.yml runs on a v* tag or by hand.
+# Normal: workline's own docs and records, and a reproduced bug's fix,
+# merge with no label once their required checks pass and no finding that
+# blocks is open; findings that only warn do not hold them. A feature, a
+# task, any other pull request and a file CODEOWNERS lists wait for the
+# owner's label workline:accepted. A merge publishes nothing: release.yml
+# runs on a v* tag or by hand.
 merge: {autonomy: normal}
