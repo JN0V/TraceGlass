@@ -2,10 +2,11 @@
 # The line's beat: `workline tick --json` every 3 minutes, one job at a time,
 # its successor dispatched before GitHub's 6 h. Restarted by any pull request's
 # check and by a person's workline: label when no loop runs; the schedule a
-# last resort. A dry run by default: it logs what it would start, and starts
-# nothing; the variable WORKLINE_LOOP_DISPATCH=true dispatches exactly
-# tick's list. Why and what it costs: docs/tick.md#the-github-loop,
-# docs/install/github.md#the-loop.
+# last resort. It dispatches exactly tick's list. On by default on a public
+# repository, where its runner is not billed; on a private one, only with
+# the variable WORKLINE_LOOP_DISPATCH=true. WORKLINE_LOOP_DISPATCH=false: a
+# dry run, it logs what it would start and starts nothing. Why and what it
+# costs: docs/tick.md#the-github-loop, docs/install/github.md#the-loop.
 name: workline loop
 run-name: workline loop
 on:
@@ -26,12 +27,14 @@ on:
 permissions: {}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.5          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
 
 jobs:
   alive:
-    # A label restarts the loop only if it is workline:'s.
-    if: (github.event_name != 'issues' && github.event_name != 'pull_request_target') || startsWith(github.event.label.name, 'workline:')
+    # A label restarts the loop only if it is workline:'s. Not where the
+    # loop is off, so no runner is held: a private repository, the
+    # variable WORKLINE_LOOP_DISPATCH unset.
+    if: ((github.event_name != 'issues' && github.event_name != 'pull_request_target') || startsWith(github.event.label.name, 'workline:')) && (vars.WORKLINE_LOOP_DISPATCH != '' || github.event.repository.private != true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {actions: read}
@@ -45,9 +48,31 @@ jobs:
           REPO: ${{ github.repository }}
           RUN: ${{ github.run_id }}
           AFTER: ${{ inputs.after }}
+          DISPATCH: ${{ vars.WORKLINE_LOOP_DISPATCH }}
         run: |
-          # A loop's successor always starts, and so does a run whose others
-          # are unread: the concurrency group keeps one loop at a time.
+          # Unset, the loop runs on a public repository only: on a private
+          # one its runner is billed all day, and GitHub's schedules run
+          # the line. The job's if reads the event's repository; where an
+          # event names none, its visibility is read here. Not read: no
+          # new loop on a guess, but a loop's successor goes on.
+          if [ -z "$DISPATCH" ]; then
+            private=$(gh api "repos/$REPO" --jq .private) || private=""
+            case "$private" in
+              false) ;;
+              true)
+                echo "::notice title=workline loop::a private repository, WORKLINE_LOOP_DISPATCH unset: no loop, GitHub's schedules run the line; set it to true to start the loop (runner minutes billed)"
+                echo "start=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              *)
+                if [ -n "$AFTER" ]; then
+                  echo "::warning title=workline loop::the repository's visibility not read: the loop goes on, as the successor of run $AFTER"
+                else
+                  echo "::warning title=workline loop::the repository's visibility not read: no loop this time; the next restart reads it again, WORKLINE_LOOP_DISPATCH=true starts the loop without it"
+                  echo "start=false" >> "$GITHUB_OUTPUT"; exit 0
+                fi ;;
+            esac
+          fi
+          # Then a loop's successor always starts, and so does a run whose
+          # others are unread: the concurrency group keeps one loop at a time.
           # Only an older run, alive or about to be, ends this one: of runs
           # started together, the oldest goes on, so exactly one survives.
           # A run for another label, its alive job skipped, is no loop; its
@@ -86,7 +111,7 @@ jobs:
     concurrency: {group: workline-loop, cancel-in-progress: false}
     runs-on: ubuntu-latest
     timeout-minutes: 355
-    # actions: write, to dispatch its successor and, when on, tick's jobs.
+    # actions: write, to dispatch its successor and tick's jobs.
     permissions: {contents: read, issues: read, pull-requests: read, actions: write}
     steps:
       - uses: actions/checkout@v4
@@ -125,12 +150,13 @@ jobs:
             echo "::notice title=workline loop::workline $WORKLINE_VERSION has no tick (v0.79.0 and later): the loop skips, and starts no successor"
             exit 0
           fi
-          # Dispatching on (WORKLINE_LOOP_DISPATCH=true), or a dry run.
-          mode="a dry run"
+          # Dispatching, unset (the alive job let a public repository's
+          # loop alone through) or true; a dry run with false.
+          mode="dispatching"
           case "$DISPATCH" in
-            true) mode="dispatching" ;;
-            ""|false) ;;
-            *) echo "::warning title=workline loop::WORKLINE_LOOP_DISPATCH=$DISPATCH: neither true nor false; a dry run" ;;
+            ""|true) ;;
+            false) mode="a dry run" ;;
+            *) mode="a dry run"; echo "::warning title=workline loop::WORKLINE_LOOP_DISPATCH=$DISPATCH: neither true nor false; a dry run" ;;
           esac
           # Each job tick lists, its workflow and inputs: started under
           # the run name tick reads as its key. Tick runs without
@@ -197,11 +223,20 @@ jobs:
                   if jq -R -e --arg k "$key" --argjson t $((now - hold)) \
                     'split("\t") | select(.[1] == $k and (.[0] | tonumber) > $t)' "$RUNNER_TEMP/dispatched" >/dev/null; then
                     echo "held $item"
-                  elif start "$item" </dev/null; then
+                  elif start "$item" </dev/null 2> "$RUNNER_TEMP/start.err"; then
                     printf '%s\t%s\n' "$now" "$key" >> "$RUNNER_TEMP/dispatched"
                     echo "dispatched $item" | tee -a "$RUNNER_TEMP/would.log"
                   else
+                    cat "$RUNNER_TEMP/start.err" >&2
                     echo "::warning title=workline loop::beat $beats: $key not dispatched"
+                    # Its workflow not in the repository (not copied): held
+                    # until this loop job ends, though added meanwhile, then
+                    # tried once by its successor when the hold it is handed
+                    # is over; any other failure is tried at the next beat.
+                    if grep -q -e 'could not find any workflows named' -e 'HTTP 404' "$RUNNER_TEMP/start.err"; then
+                      printf '%s\t%s\n' "$end" "$key" >> "$RUNNER_TEMP/dispatched"
+                      echo "::warning title=workline loop::$key: its workflow is not in the repository; held until this loop ends"
+                    fi
                   fi
                 done < <(jq -c '.[]' "$RUNNER_TEMP/tick.json")
               fi

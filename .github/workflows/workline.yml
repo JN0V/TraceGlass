@@ -28,7 +28,7 @@ permissions: {}
 concurrency: {group: "workline-propose-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.sha }}", cancel-in-progress: true}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.5          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   # the job summary (--summary) needs the first release after v0.16.0
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
@@ -150,7 +150,7 @@ jobs:
     steps:
       - name: The App's key, out of a pull request's reach
         if: env.APP_KEY_IN_REACH == 'true'
-        run: echo "::warning title=workline::the GitHub App's key is a repository secret, which any branch's workflow can read; move it to the environment workline-app, which only the default branch may use (https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/install/github.md#the-app)"  # x-release-please-version
+        run: echo "::warning title=workline::the GitHub App's key is a repository secret, which any branch's workflow can read; move it to the environment workline-app, which only the default branch may use (https://github.com/JN0V/workline/blob/v1.0.0-rc.6/docs/install/github.md#the-app)"  # x-release-please-version
       # The branch's head, not the merge GitHub builds for a pull request: a
       # doc checked here names a commit the branch holds.
       - uses: actions/checkout@v4
@@ -281,7 +281,7 @@ jobs:
         if: (steps.line.outputs.proposed == 'true' || steps.line.outputs.found == 'true') && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           grep -qsE 'workflows: \[workline[],]' .github/workflows/*.yml ||
-            echo "::warning title=workline::no workflow applies what this run proposed, nor shows the docs' findings on their lines; copy workline-apply.yml beside workline.yml (https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/install/github.md#workflows)"  # x-release-please-version
+            echo "::warning title=workline::no workflow applies what this run proposed, nor shows the docs' findings on their lines; copy workline-apply.yml beside workline.yml (https://github.com/JN0V/workline/blob/v1.0.0-rc.6/docs/install/github.md#workflows)"  # x-release-please-version
       # The reviewer's lenses that only warn and the inspector's triage,
       # left to workline-warn.yml:
       # said when no workflow reads them.
@@ -289,7 +289,7 @@ jobs:
         if: steps.line.outputs.reviewed == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           grep -qs -e '--warn-onl[y]' .github/workflows/*.yml ||
-            echo "::warning title=workline::no workflow reads what this run left apart, the reviewer's lenses that warn or the inspector's triage; copy workline-warn.yml beside workline.yml (https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/install/github.md#workflows)"  # x-release-please-version
+            echo "::warning title=workline::no workflow reads what this run left apart, the reviewer's lenses that warn or the inspector's triage; copy workline-warn.yml beside workline.yml (https://github.com/JN0V/workline/blob/v1.0.0-rc.6/docs/install/github.md#workflows)"  # x-release-please-version
 
       # From a fork, this job has no right to comment: the report goes to
       # workline-fork.yml, which comments it from the repository's side.
@@ -353,7 +353,8 @@ jobs:
   # More: docs/install/github.md#restarts.
   loop:
     name: workline loop, restarted
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Not where the loop is off: a private repository, the variable unset.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.WORKLINE_LOOP_DISPATCH != '' || github.event.repository.private != true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {actions: write}

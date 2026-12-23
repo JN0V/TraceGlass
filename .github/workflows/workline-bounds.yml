@@ -13,7 +13,7 @@ permissions: {}
 concurrency: {group: "workline-bounds-${{ github.event.pull_request.number }}", cancel-in-progress: true}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.5          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
 jobs:
@@ -127,7 +127,8 @@ jobs:
   # More: docs/install/github.md#restarts.
   loop:
     name: workline loop, restarted
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # Not where the loop is off: a private repository, the variable unset.
+    if: (github.event.pull_request.head.repo.full_name == github.repository) && (vars.WORKLINE_LOOP_DISPATCH != '' || github.event.repository.private != true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {actions: write}
