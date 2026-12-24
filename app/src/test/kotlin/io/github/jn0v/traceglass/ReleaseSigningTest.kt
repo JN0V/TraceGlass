@@ -3,6 +3,7 @@ package io.github.jn0v.traceglass
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -42,56 +43,34 @@ class ReleaseSigningTest {
         return if (expectFailure) runner.buildAndFail() else runner.build()
     }
 
-    // Configures the build only (the `help` task, no app task runs, nothing written in
-    // app/build) with an init script, kept in a temporary file, that prints the versionCode
-    // the app's build script set on android.defaultConfig once the projects are evaluated.
-    private fun configureWithVersion(versionName: String, expectFailure: Boolean): BuildResult {
-        val init = File.createTempFile("print-version-code", ".gradle")
-        try {
-            init.writeText(
-                """
-                gradle.projectsEvaluated {
-                    def app = rootProject.findProject(':app')
-                    println "app versionCode = " + app.android.defaultConfig.versionCode
-                }
-                """.trimIndent()
-            )
-            return runGradle(
-                "help",
-                mapOf("TRACEGLASS_VERSION_NAME" to versionName),
-                expectFailure,
-                listOf("--init-script", init.absolutePath)
-            )
-        } finally {
-            init.delete()
-        }
-    }
-
     // Given the tag 1.2.3,
     // When the build computes the version code,
     // Then it is 10203.
     // Given the tag 1.2.100,
     // Then the build fails with a message saying the version is not major.minor.patch.
     //
+    // The version computation is called directly, as the function the build uses
+    // (ReleaseVersion.versionCode, taking the version name from the tag), so the test
+    // runs in milliseconds, not in nested Gradle builds.
+    //
     // Clauses:
-    // - the tag 1.2.3 reaches the build: TRACEGLASS_VERSION_NAME=1.2.3, the machine's own
-    //   TRACEGLASS_* removed;
-    // - the version code is exactly 10203: read from android.defaultConfig, the value the
-    //   build puts in the APK and BuildConfig, compared with assertEquals;
-    // - the tag 1.2.100 fails the build: buildAndFail, so a build that passes fails the test;
-    // - its message says the version is not major.minor.patch: the output holds that phrase.
-    // Cheapest wrong change: a fixed versionCode = 10203 would pass the first half, and
-    // still fail the second, as no tag 1.2.100 would make the build fail.
+    // - the tag 1.2.3: the version name "1.2.3" passed to the computation;
+    // - the version code is exactly 10203: assertEquals on the value returned;
+    // - the tag 1.2.100 is refused: assertThrows, so a computation that returns any code
+    //   for it (10300, 10302 ...) fails the test;
+    // - its message says the version is not major.minor.patch: the thrown message holds
+    //   that phrase and names the version refused.
+    // Cheapest wrong change: a function that returns 10203 always passes the first half
+    // and fails the second, as 1.2.100 must throw.
     @Test
     fun `the version code comes from the tag`() {
-        val ok = configureWithVersion("1.2.3", expectFailure = false)
-        val versionCode = Regex("""app versionCode = (\S+)""").find(ok.output)?.groupValues?.get(1)
-        assertEquals("10203", versionCode, "the version code of tag 1.2.3:\n${ok.output}")
+        assertEquals(10203, ReleaseVersion.versionCode("1.2.3"), "the version code of tag 1.2.3")
 
-        val bad = configureWithVersion("1.2.100", expectFailure = true)
+        val refused = assertThrows(Exception::class.java) { ReleaseVersion.versionCode("1.2.100") }
+        val message = refused.message.orEmpty()
         assertTrue(
-            bad.output.contains("not major.minor.patch"),
-            "the failure must say the version is not major.minor.patch:\n${bad.output}"
+            message.contains("not major.minor.patch") && message.contains("1.2.100"),
+            "the failure must say the version 1.2.100 is not major.minor.patch: $message"
         )
     }
 
