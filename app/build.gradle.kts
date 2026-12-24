@@ -109,6 +109,17 @@ if (taggedVersionName != null) {
             dependsOn(verifyReleaseSigning)
         }
     }
+    // When the check is in the build, it runs first: no other task of any module (native
+    // builds, compilation, R8) starts before it, so a release without its keys fails at once,
+    // naming them, instead of on whatever else breaks first. A build without the check (debug,
+    // unit tests) is not ordered by this.
+    rootProject.allprojects {
+        tasks.configureEach {
+            if (!(project.path == ":app" && name == "verifyReleaseSigning")) {
+                mustRunAfter(verifyReleaseSigning)
+            }
+        }
+    }
 }
 
 // MinSdkDocsTest and ReleaseSigningTest read (or, for ReleaseSigningTest, run) these files of the

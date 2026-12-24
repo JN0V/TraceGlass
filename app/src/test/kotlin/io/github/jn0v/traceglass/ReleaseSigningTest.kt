@@ -98,14 +98,36 @@ class ReleaseSigningTest {
     // Given a release build with a version and no signing variables,
     // When it runs,
     // Then it fails before producing an APK, and the message names each missing variable.
+    //
+    // Clauses:
+    // - a release build with a version: the task run is :app:assembleRelease itself, the one
+    //   a release runs, with TRACEGLASS_VERSION_NAME=1.2.3;
+    // - no signing variables: every TRACEGLASS_* of the machine removed, none set;
+    // - the check runs before the APK is packaged: the dry run of :app:assembleRelease lists
+    //   :app:verifyReleaseSigning, and lists it before :app:packageRelease, the task that
+    //   writes the APK; a build whose release does not depend on the check fails this;
+    // - it fails: buildAndFail on the real :app:assembleRelease;
+    // - the message names each missing variable: the output holds each of the four names;
+    // - before producing an APK: no .apk written under app/build/outputs/apk since the run
+    //   started; a release that packages an unsigned APK first, then fails, fails this.
+    // Cheapest wrong change: a check task that is never wired into the release would name
+    // the variables when run alone, but the release runs without it: the dry-run order
+    // fails, and the real release packages an APK or does not fail.
     @Test
     fun `a release without signing variables fails naming each one`() {
-        val start = System.currentTimeMillis()
-        val result = runGradle(
-            ":app:verifyReleaseSigning",
-            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.3"),
-            expectFailure = true
+        val env = mapOf("TRACEGLASS_VERSION_NAME" to "1.2.3")
+
+        val plan = runGradle(":app:assembleRelease", env, expectFailure = false, listOf("--dry-run"))
+        val lines = plan.output.lines().map { it.trim() }
+        val verifyAt = lines.indexOfFirst { it.startsWith(":app:verifyReleaseSigning ") }
+        val packageAt = lines.indexOfFirst { it.startsWith(":app:packageRelease ") }
+        assertTrue(
+            verifyAt >= 0 && packageAt >= 0 && verifyAt < packageAt,
+            "the release must run :app:verifyReleaseSigning before :app:packageRelease:\n${plan.output}"
         )
+
+        val start = System.currentTimeMillis()
+        val result = runGradle(":app:assembleRelease", env, expectFailure = true)
         listOf(
             "TRACEGLASS_KEYSTORE_FILE",
             "TRACEGLASS_KEYSTORE_PASSWORD",
