@@ -13,7 +13,7 @@ permissions: {}
 concurrency: {group: "workline-bounds-${{ github.event.pull_request.number }}", cancel-in-progress: true}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.7          # a release of workline: update it to take a newer one (x-release-please-version)
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
 jobs:
@@ -149,7 +149,7 @@ jobs:
             echo "::notice title=workline loop::the loop's runs not read (no workline-loop.yml?): nothing started"
           elif [ -n "$alive" ]; then
             echo "a loop runs already (run $alive): nothing to start"
-          elif gh workflow run workline-loop.yml --ref "$BRANCH"; then
+          elif gh workflow run workline-loop.yml -R "$REPO" --ref "$BRANCH"; then
             echo "::notice title=workline loop::no loop run alive: the loop started on $BRANCH"
           else
             echo "::warning title=workline loop::no loop run alive, and the loop could not be started"
