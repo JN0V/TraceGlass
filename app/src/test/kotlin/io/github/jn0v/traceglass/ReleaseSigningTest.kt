@@ -28,13 +28,43 @@ class ReleaseSigningTest {
     // Drives the project's own build with Gradle TestKit, in the repository root, with every
     // TRACEGLASS_* variable of the machine removed and only `env` set on top of the rest of the
     // environment (PATH, JAVA_HOME, ANDROID_HOME ...).
-    private fun runGradle(task: String, env: Map<String, String>, expectFailure: Boolean): BuildResult {
+    private fun runGradle(
+        task: String,
+        env: Map<String, String>,
+        expectFailure: Boolean,
+        extraArgs: List<String> = emptyList()
+    ): BuildResult {
         val clean = System.getenv().filterKeys { !it.startsWith("TRACEGLASS_") } + env
         val runner = GradleRunner.create()
             .withProjectDir(repoRoot())
-            .withArguments("--console=plain", "--offline", task)
+            .withArguments(listOf("--console=plain", "--offline") + extraArgs + task)
             .withEnvironment(clean)
         return if (expectFailure) runner.buildAndFail() else runner.build()
+    }
+
+    // Configures the build only (the `help` task, no app task runs, nothing written in
+    // app/build) with an init script, kept in a temporary file, that prints the versionCode
+    // the app's build script set on android.defaultConfig once the projects are evaluated.
+    private fun configureWithVersion(versionName: String, expectFailure: Boolean): BuildResult {
+        val init = File.createTempFile("print-version-code", ".gradle")
+        try {
+            init.writeText(
+                """
+                gradle.projectsEvaluated {
+                    def app = rootProject.findProject(':app')
+                    println "app versionCode = " + app.android.defaultConfig.versionCode
+                }
+                """.trimIndent()
+            )
+            return runGradle(
+                "help",
+                mapOf("TRACEGLASS_VERSION_NAME" to versionName),
+                expectFailure,
+                listOf("--init-script", init.absolutePath)
+            )
+        } finally {
+            init.delete()
+        }
     }
 
     // Given the tag 1.2.3,
@@ -42,25 +72,23 @@ class ReleaseSigningTest {
     // Then it is 10203.
     // Given the tag 1.2.100,
     // Then the build fails with a message saying the version is not major.minor.patch.
+    //
+    // Clauses:
+    // - the tag 1.2.3 reaches the build: TRACEGLASS_VERSION_NAME=1.2.3, the machine's own
+    //   TRACEGLASS_* removed;
+    // - the version code is exactly 10203: read from android.defaultConfig, the value the
+    //   build puts in the APK and BuildConfig, compared with assertEquals;
+    // - the tag 1.2.100 fails the build: buildAndFail, so a build that passes fails the test;
+    // - its message says the version is not major.minor.patch: the output holds that phrase.
+    // Cheapest wrong change: a fixed versionCode = 10203 would pass the first half, and
+    // still fail the second, as no tag 1.2.100 would make the build fail.
     @Test
     fun `the version code comes from the tag`() {
-        val ok = runGradle(
-            ":app:generateReleaseBuildConfig",
-            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.3"),
-            expectFailure = false
-        )
-        val generated = File(repoRoot(), "app/build/generated/source/buildConfig/release")
-            .walkTopDown()
-            .first { it.name == "BuildConfig.java" }
-            .readText()
-        val versionCode = Regex("""VERSION_CODE\s*=\s*(\d+)""").find(generated)?.groupValues?.get(1)
+        val ok = configureWithVersion("1.2.3", expectFailure = false)
+        val versionCode = Regex("""app versionCode = (\S+)""").find(ok.output)?.groupValues?.get(1)
         assertEquals("10203", versionCode, "the version code of tag 1.2.3:\n${ok.output}")
 
-        val bad = runGradle(
-            ":app:generateReleaseBuildConfig",
-            mapOf("TRACEGLASS_VERSION_NAME" to "1.2.100"),
-            expectFailure = true
-        )
+        val bad = configureWithVersion("1.2.100", expectFailure = true)
         assertTrue(
             bad.output.contains("not major.minor.patch"),
             "the failure must say the version is not major.minor.patch:\n${bad.output}"
