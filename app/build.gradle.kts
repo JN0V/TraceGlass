@@ -99,9 +99,13 @@ val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
     }
 }
 
+// The tasks that write a release artifact, not only the lifecycle ones: `bundleRelease` alone
+// would let `packageReleaseBundle` and `signReleaseBundle` write the bundle before the check.
+// ReleaseTaskGraphTest checks the check runs before the APK and the bundle are written.
+val releaseArtifactTask = Regex("^(assemble|bundle|package|sign)Release(Bundle|UniversalApk)?$")
 if (taggedVersionName != null) {
     tasks.configureEach {
-        if (Regex("^(assemble|bundle|package)Release$").matches(name)) {
+        if (releaseArtifactTask.matches(name)) {
             dependsOn(verifyReleaseSigning)
         }
     }
@@ -124,6 +128,16 @@ tasks.withType<Test>().configureEach {
     )
         .withPropertyName("repositoryFilesReadByTests")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// ReleaseSigningTest and ReleaseTaskGraphTest run this whole build with Gradle TestKit: once,
+// in the debug unit tests, is enough. Run again by `testReleaseUnitTest` they would only double
+// `./gradlew test`'s time for the same result.
+tasks.withType<Test>().matching { it.name == "testReleaseUnitTest" }.configureEach {
+    filter {
+        excludeTestsMatching("io.github.jn0v.traceglass.ReleaseSigningTest")
+        excludeTestsMatching("io.github.jn0v.traceglass.ReleaseTaskGraphTest")
+    }
 }
 
 tasks.whenTaskAdded {
