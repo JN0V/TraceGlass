@@ -107,11 +107,23 @@ if (taggedVersionName != null) {
     }
 }
 
+// MinSdkDocsTest and ReleaseSigningTest read (or, for ReleaseSigningTest, run) these files of the
+// repository at run time. Declared as inputs, a change to one of them alone reruns the unit tests
+// instead of leaving them UP-TO-DATE (or taken from the build cache) with the old result.
 // ReleaseSigningTest runs this build with Gradle TestKit, `--offline`: point TestKit at the
 // Gradle user home of the outer build, so the nested build finds the plugins and libraries
 // already downloaded instead of an empty temporary cache.
 tasks.withType<Test>().configureEach {
     systemProperty("org.gradle.testkit.dir", gradle.gradleUserHomeDir.absolutePath)
+    inputs.files(
+        rootProject.file("README.md"),
+        rootProject.file("docs/index.md"),
+        rootProject.file("docs/project-overview.md"),
+        rootProject.file("build.gradle.kts"),
+        file("build.gradle.kts")
+    )
+        .withPropertyName("repositoryFilesReadByTests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.whenTaskAdded {

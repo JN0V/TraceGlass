@@ -13,7 +13,7 @@ permissions: {}
 concurrency: {group: "workline-bounds-${{ github.event.pull_request.number }}", cancel-in-progress: true}
 
 env:
-  WORKLINE_VERSION: v0.97.0          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
 jobs:
@@ -33,7 +33,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -97,7 +98,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@v4
@@ -116,3 +118,39 @@ jobs:
           workline apply "$RUN" --from-merge-request "$PR" --head "$HEAD_SHA" --forge github --summary workline-summary.md || status=$?
           [ ! -s workline-summary.md ] || cat workline-summary.md >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  # A dead loop restarted by any pull request's check: no loop run queued,
+  # in progress, pending or waiting, this job dispatches workline-loop.yml
+  # on the default branch; one there, it starts nothing. Never the check's
+  # verdict: unread or refused, said, the job
+  # green. Not on a fork's pull request: the head's repository is compared.
+  # More: docs/install/github.md#restarts.
+  loop:
+    name: workline loop, restarted
+    # Not where the loop is off: a private repository, the variable unset.
+    if: (github.event.pull_request.head.repo.full_name == github.repository) && (vars.WORKLINE_LOOP_DISPATCH != '' || github.event.repository.private != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {actions: write}
+    steps:
+      - name: The loop, started when none runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          alive="" unread=""
+          for s in queued in_progress pending waiting; do
+            ids=$(gh api "repos/$REPO/actions/workflows/workline-loop.yml/runs?status=$s&per_page=20" --jq '[.workflow_runs[].id] | join(" ")') ||
+              { unread=yes; break; }
+            alive="$alive${alive:+${ids:+ }}$ids"
+          done
+          if [ -n "$unread" ]; then
+            echo "::notice title=workline loop::the loop's runs not read (no workline-loop.yml?): nothing started"
+          elif [ -n "$alive" ]; then
+            echo "a loop runs already (run $alive): nothing to start"
+          elif gh workflow run workline-loop.yml --ref "$BRANCH"; then
+            echo "::notice title=workline loop::no loop run alive: the loop started on $BRANCH"
+          else
+            echo "::warning title=workline loop::no loop run alive, and the loop could not be started"
+          fi

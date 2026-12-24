@@ -125,7 +125,7 @@
 1. On the Setup Guide screen, scroll to the bottom "Downloads" section.
 2. Tap "Download printable marker sheet (opens browser)".
 3. Return to app, tap "Download 3D phone stand model (opens browser)".
-**Expected Result:** Each button opens the device browser navigating to the respective GitHub release URLs (markers.pdf and phone-stand.stl).
+**Expected Result:** Each button opens the device browser: the marker sheet opens the repository's own `docs/aruco-markers-a4.pdf` (raw on `main`), the stand model its GitHub release URL (phone-stand.stl).
 
 ### TC-ONB-15: Setup guide — Back navigation
 **Description:** Verify the back arrow on the Setup Guide returns to the onboarding carousel.

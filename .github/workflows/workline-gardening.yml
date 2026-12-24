@@ -1,39 +1,15 @@
 # workline gardening on GitHub Actions — copy to .github/workflows/workline-gardening.yml.
 #
-# On a schedule, the project's `schedule` line runs (by default the
-# documentalist; add the product owner to keep the backlog, docs/ci.md):
-# each task it takes up becomes a pull request of its own, on a branch
-# workline/<role>/<task>, updated when the task runs again, and no more are
-# proposed while max-open-merge-requests of them wait.
-# The review is on those pull requests; nothing is merged here.
-# The tester, when the line lists it, writes a ready issue's tests, one
-# issue a run, opened as a Draft: install your test runner in
-# propose, where it proves them red.
-# The developer, when the line lists it, takes the first ready issue nobody
-# took, one a run, and opens its pull request: install your test
-# runner in propose, where it proves its code. workline-develop.yml takes an
-# issue as soon as it is labelled ready.
-# The tester's curator measures the test corpus, opt-in (curator below).
-# And a release's dry run: what would hold the release if it were cut now,
-# said in the default branch's issue (dry-run below). The release never
-# waits for the docs.
-#
-# Two jobs, two trust zones, as for pull requests (workline.yml):
-#   propose runs the line. With the secret CLAUDE_CODE_OAUTH_TOKEN (`claude
-#          setup-token`, a Claude subscription), Claude judges, in the one
-#          step that needs the token; without it, only derived blocks are
-#          regenerated. It reads the open pull requests, and writes nothing.
-#          The subscription's limits are shared with its owner: run it at
-#          night, and keep ai-max-calls and max-open-merge-requests low.
-#   apply  holds the write token and no AI key: it commits, pushes the
-#          branch, and opens or updates the pull request; then it rebuilds
-#          on main those main moved under, or closes them, saying why, when
-#          nothing is left to merge (`workline follow --gardening`). With a GitHub App
-#          (variable WORKLINE_APP_ID, secret WORKLINE_APP_PRIVATE_KEY in the
-#          environment workline-app, which only the default branch may use), the
-#          pull request runs your checks by itself; with the job's own token,
-#          GitHub waits for someone to approve them, and the repository must
-#          let Actions create pull requests (Settings → Actions → General).
+# On a schedule, the project's `schedule` line runs: each task becomes a pull
+# request of its own, on workline/<role>/<task>; nothing is merged here.
+# Install your test runner in propose when the line lists the tester or the
+# developer. Also the tester's curator (opt-in) and a release's dry run.
+# Jobs: propose (CLAUDE_CODE_OAUTH_TOKEN, writes nothing), apply (the write
+# token, the App's with one, no AI key). A task's pull request is updated
+# when the task runs again; no more are proposed while
+# max-open-merge-requests of them wait. The subscription's limits are
+# shared with its owner: run it at night, keep ai-max-calls and
+# max-open-merge-requests low. Set up: docs/install/github.md.
 name: workline gardening
 # Each run named by its job, what `workline tick` reads to know it ran
 # (docs/tick.md): the full run on Sunday, every role, `docs and backlog`; any other schedule you add, the
@@ -62,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  WORKLINE_VERSION: v0.97.0          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   # the job summary (--summary) needs the first release after v0.16.0
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
@@ -83,7 +59,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -124,7 +101,7 @@ jobs:
           fi
           exit "$status"
       # What this job's agent calls spent, a line a run: role, target,
-      # calls, tokens, seconds; no prompt, no diff. Kept 14 days for the
+      # calls, tokens, seconds; no prompt, no diff. Kept 8 days for the
       # weekly sample's tokens; the run folders
       # keep their day. Also in a cancelled run (a newer push's), named so, not always(); in each
       # attempt of a re-run, its own artifact; not in a merge queue's, which asks no agent. The
@@ -134,7 +111,7 @@ jobs:
         run: 'workline sample --tally workline-tally.jsonl || echo "workline: no tally kept"'
       - uses: actions/upload-artifact@v4
         if: "(success() || failure() || cancelled()) && github.event_name != 'merge_group'"
-        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 14}
+        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 8}
 
   # Every night, proposed or not: it also tends the pull requests gardening
   # opened before.
@@ -167,7 +144,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -252,7 +230,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -265,17 +244,14 @@ jobs:
         if: always()
         with: {name: workline-dry-run, path: dry-run.json, if-no-files-found: ignore}
 
-  # The tester's curator, its measures, no agent: the
-  # project's tests run on this branch's tip, each test's time and result
-  # kept from one run to the next in the artifact workline-curator, read
-  # back here (one run within its 90 days keeps it). Said in the job's
-  # summary. Opt-in: the repository variable WORKLINE_CURATOR set to on,
-  # the tester's test-command set, your test runner installed below. With
-  # the secret CLAUDE_CODE_OAUTH_TOKEN too, the agent weighs one folder of
-  # tests and proposes a few redundant ones removed; the engine proves it
-  # with no agent (coverage and killed mutants before and after), and
-  # apply opens the pull request, merged by your merge policy
-  # (step 7, roles/tester/docs/curator.md).
+  # The tester's curator, its measures, no agent: the project's tests run on
+  # this branch's tip, their history kept in the artifact workline-curator.
+  # Opt-in: the variable WORKLINE_CURATOR set to on, the tester's
+  # test-command set, your test runner installed below. With the agent's
+  # token, it proposes a few redundant tests removed, proven by the engine
+  # with no agent (coverage and killed mutants before and after); apply
+  # opens the pull request. One run within the artifact's 90 days keeps the
+  # history (roles/tester/README.md).
   curator:
     if: vars.WORKLINE_CURATOR == 'on'
     runs-on: ubuntu-latest
@@ -292,7 +268,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -342,7 +319,7 @@ jobs:
         if: always()
         with: {name: workline-curator, path: curator-history.json, if-no-files-found: ignore, retention-days: 90}
       # What this job's agent calls spent, a line a run: role, target,
-      # calls, tokens, seconds; no prompt, no diff. Kept 14 days for the
+      # calls, tokens, seconds; no prompt, no diff. Kept 8 days for the
       # weekly sample's tokens; the run folders
       # keep their day. Also in a cancelled run (a newer push's), named so, not always(); in each
       # attempt of a re-run, its own artifact; not in a merge queue's, which asks no agent. The
@@ -352,7 +329,7 @@ jobs:
         run: 'workline sample --tally workline-tally.jsonl || echo "workline: no tally kept"'
       - uses: actions/upload-artifact@v4
         if: "(success() || failure() || cancelled()) && github.event_name != 'merge_group'"
-        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 14}
+        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 8}
 
   dry-run-post:
     needs: dry-run
@@ -375,7 +352,8 @@ jobs:
       - name: workline
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version

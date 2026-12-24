@@ -2,27 +2,14 @@
 # to .github/workflows/workline-warn.yml, beside workline.yml and
 # workline-apply.yml (the first release after v0.36.0).
 #
-# The reviewer's lenses that only warn (its `ai-findings`):
-# workline.yml's propose asks the lenses that block (--warn-apart), and the
-# head's verdict waits for nothing else. This workflow asks the others on
-# the same push, beside it (--warn-only); workline-apply.yml posts what they
-# found once they answered, in a comment of their own, maybe after the
-# verdict was given. Never a verdict, never holding one: a lens that fails
-# is said there, the job green; only the engine's own error fails it.
-# Without the reviewer in the line, or with every lens blocking, it ends at
-# once.
-#
-# The inspector's triage too, when the line routes it: it waits
-# for workline.yml's gates job on the same head, reads the result that job
-# left (`--gates-from`), and posts the triage in a comment of its own. The
-# gates never run here: this job holds the agent's token.
-#
-# The pull request's own, as workline.yml: GitHub runs the copy its branch
-# holds; no write token, never the GitHub App's key. With the
-# secret CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`, a Claude
-# subscription), Claude reads; for another agent, change --ai to a `cmd:`.
-# Without it, or on a fork, which gets no secrets, it ends at once: the
-# lenses need an agent.
+# The reviewer's lenses that only warn (--warn-only), and the inspector's
+# triage when routed; workline-apply.yml posts what they found. Never a
+# verdict, never holding one. The pull request's own run: no write token;
+# with CLAUDE_CODE_OAUTH_TOKEN. A lens that fails is said, the job green;
+# only the engine's own error fails it. The inspector's triage reads
+# workline.yml's gates result: the gates never run here, beside the
+# agent's token. Without the reviewer, with every lens blocking, without
+# the token or on a fork, it ends at once.
 name: workline warn
 on:
   pull_request: {types: [opened, synchronize, reopened, ready_for_review]}
@@ -32,7 +19,7 @@ permissions: {}
 concurrency: {group: "workline-warn-${{ github.event.pull_request.number }}", cancel-in-progress: true}
 
 env:
-  WORKLINE_VERSION: v0.97.0          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.6          # a release of workline: update it to take a newer one (x-release-please-version)
   WORKLINE_RUNS_DIR: ${{ github.workspace }}/.workline-runs
 
 jobs:
@@ -69,7 +56,7 @@ jobs:
           if ! grep -qswE 'reviewer|inspector' .workline/config.yaml; then
             echo "no reviewer nor inspector in .workline/config.yaml, nothing reads apart"
           elif ! grep -qsE 'workflows: \[.*workline warn' .github/workflows/*.yml; then
-            echo "::warning title=workline::no workflow applies what the lenses that warn propose, so they do not read; copy workline-apply.yml of this release beside workline-warn.yml (docs/ci-github.md)"
+            echo "::warning title=workline::no workflow applies what the lenses that warn propose, so they do not read; copy workline-apply.yml of this release beside workline-warn.yml (https://github.com/JN0V/workline/blob/v1.0.0-rc.6/docs/install/github.md#workflows)"  # x-release-please-version
           else
             echo "any=true" >> "$GITHUB_OUTPUT"
             ! grep -qsw inspector .workline/config.yaml || echo "triage=true" >> "$GITHUB_OUTPUT"
@@ -94,7 +81,8 @@ jobs:
         env: {DRAFT: "${{ steps.pr.outputs.draft }}"}
         run: |
           bin="$RUNNER_TEMP/bin"; mkdir -p "$bin"; cd "$RUNNER_TEMP"
-          get() { curl -fsSLO "$1/$2" && curl -fsSL "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
+          fetch() { curl -fSL --no-progress-meter --retry 4 --retry-all-errors --retry-max-time 60 "$@" || { echo "::error::could not download ${*: -1}" >&2; return 1; }; }
+          get() { fetch -O "$1/$2" && fetch "$1/$3" | grep " $2\$" | sha256sum -c - && tar -xzf "$2" -C "$bin" "$4"; }
           get "https://github.com/JN0V/workline/releases/download/$WORKLINE_VERSION" workline_linux_amd64.tar.gz checksums.txt workline
           echo "$bin" >> "$GITHUB_PATH"
           "$bin/workline" version
@@ -166,7 +154,7 @@ jobs:
               exit "${STATUS:-1}" ;;
           esac
       # What this job's agent calls spent, a line a run: role, target,
-      # calls, tokens, seconds; no prompt, no diff. Kept 14 days for the
+      # calls, tokens, seconds; no prompt, no diff. Kept 8 days for the
       # weekly sample's tokens; the run folders
       # keep their day. Also in a cancelled run (a newer push's), named so, not always(); in each
       # attempt of a re-run, its own artifact; not in a merge queue's, which asks no agent. The
@@ -176,4 +164,40 @@ jobs:
         run: 'workline sample --tally workline-tally.jsonl || echo "workline: no tally kept"'
       - uses: actions/upload-artifact@v4
         if: "(success() || failure() || cancelled()) && github.event_name != 'merge_group'"
-        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 14}
+        with: {name: "workline-tally-${{ github.job }}-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 8}
+
+  # A dead loop restarted by any pull request's check: no loop run queued,
+  # in progress, pending or waiting, this job dispatches workline-loop.yml
+  # on the default branch; one there, it starts nothing. Never the check's
+  # verdict: unread or refused, said, the job
+  # green. Not on a fork's pull request, whose token cannot dispatch.
+  # More: docs/install/github.md#restarts.
+  loop:
+    name: workline loop, restarted
+    # Not where the loop is off: a private repository, the variable unset.
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.WORKLINE_LOOP_DISPATCH != '' || github.event.repository.private != true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {actions: write}
+    steps:
+      - name: The loop, started when none runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          alive="" unread=""
+          for s in queued in_progress pending waiting; do
+            ids=$(gh api "repos/$REPO/actions/workflows/workline-loop.yml/runs?status=$s&per_page=20" --jq '[.workflow_runs[].id] | join(" ")') ||
+              { unread=yes; break; }
+            alive="$alive${alive:+${ids:+ }}$ids"
+          done
+          if [ -n "$unread" ]; then
+            echo "::notice title=workline loop::the loop's runs not read (no workline-loop.yml?): nothing started"
+          elif [ -n "$alive" ]; then
+            echo "a loop runs already (run $alive): nothing to start"
+          elif gh workflow run workline-loop.yml --ref "$BRANCH"; then
+            echo "::notice title=workline loop::no loop run alive: the loop started on $BRANCH"
+          else
+            echo "::warning title=workline loop::no loop run alive, and the loop could not be started"
+          fi
