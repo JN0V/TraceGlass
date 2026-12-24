@@ -80,28 +80,31 @@ android {
 // No secrets, no APK: `verifyReleaseSigning` fails, naming each variable that is missing, and
 // every release artifact task of a tag build (TRACEGLASS_VERSION_NAME set) depends on it, so an
 // unsigned APK is never produced. Debug builds, unit tests and the plain CI build stay unaffected.
+val releaseSigningVariables = listOf(
+    "TRACEGLASS_KEYSTORE_FILE" to keystoreFile,
+    "TRACEGLASS_KEYSTORE_PASSWORD" to keystorePassword,
+    "TRACEGLASS_KEY_ALIAS" to keyAlias,
+    "TRACEGLASS_KEY_PASSWORD" to keyPassword
+)
+fun missingReleaseSigning(): GradleException? {
+    val missing = releaseSigningVariables.filter { it.second == null }.map { it.first }
+    return if (missing.isEmpty()) null else GradleException(
+        "Release signing secret missing: ${missing.joinToString()}. Refusing to build an unsigned release APK."
+    )
+}
+
 val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
     group = "verification"
     description = "Fails unless the four TRACEGLASS_* release signing variables are set."
-    val vars = listOf(
-        "TRACEGLASS_KEYSTORE_FILE" to keystoreFile,
-        "TRACEGLASS_KEYSTORE_PASSWORD" to keystorePassword,
-        "TRACEGLASS_KEY_ALIAS" to keyAlias,
-        "TRACEGLASS_KEY_PASSWORD" to keyPassword
-    )
     doLast {
-        val missing = vars.filter { it.second == null }.map { it.first }
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                "Release signing secret missing: ${missing.joinToString()}. Refusing to build an unsigned release APK."
-            )
-        }
+        missingReleaseSigning()?.let { throw it }
     }
 }
 
 // The tasks that write a release artifact, not only the lifecycle ones: `bundleRelease` alone
 // would let `packageReleaseBundle` and `signReleaseBundle` write the bundle before the check.
-// ReleaseTaskGraphTest checks the check runs before the APK and the bundle are written.
+// ReleaseTaskGraphTest checks the check runs before the bundle is written; ReleaseSigningTest,
+// before the APK.
 val releaseArtifactTask = Regex("^(assemble|bundle|package|sign)Release(Bundle|UniversalApk)?$")
 if (taggedVersionName != null) {
     tasks.configureEach {
@@ -109,15 +112,13 @@ if (taggedVersionName != null) {
             dependsOn(verifyReleaseSigning)
         }
     }
-    // When the check is in the build, it runs first: no other task of any module (native
-    // builds, compilation, R8) starts before it, so a release without its keys fails at once,
-    // naming them, instead of on whatever else breaks first. A build without the check (debug,
-    // unit tests) is not ordered by this.
-    rootProject.allprojects {
-        tasks.configureEach {
-            if (!(project.path == ":app" && name == "verifyReleaseSigning")) {
-                mustRunAfter(verifyReleaseSigning)
-            }
+    // A release build whose keys are missing fails as soon as its task graph is known, before
+    // any task of any module runs, naming each missing variable, instead of on whatever else
+    // breaks first (a native build, R8). It only reads the graph: no other task is ordered or
+    // changed. A dry run executes nothing, so it is left to list the plan.
+    gradle.taskGraph.whenReady {
+        if (!gradle.startParameter.isDryRun && hasTask(verifyReleaseSigning.get())) {
+            missingReleaseSigning()?.let { throw it }
         }
     }
 }

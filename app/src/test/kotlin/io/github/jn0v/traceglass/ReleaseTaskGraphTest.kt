@@ -6,12 +6,11 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * No secrets, no APK: `ReleaseSigningTest` runs `:app:verifyReleaseSigning` on its own, which
- * proves the check fails but not that a release build runs it. This test asks Gradle, with
- * `--dry-run` (nothing is built, nothing is written to `app/build`, a few seconds on the warm
- * TestKit daemon), for the tasks a tag build of the release runs, and checks the signing check
- * comes before the task that writes the APK or the bundle. Removing the wiring in
- * `app/build.gradle.kts` turns it red.
+ * No secrets, no bundle: `ReleaseSigningTest` already checks, by a dry run of
+ * `:app:assembleRelease`, that the signing check comes before the task writing the APK. This
+ * test does the same for the bundle a release can also build: with `--dry-run` (nothing is
+ * built, nothing is written to `app/build`), the check must come before the task writing the
+ * bundle. Removing the wiring in `app/build.gradle.kts` turns it red.
  */
 class ReleaseTaskGraphTest {
 
@@ -23,13 +22,9 @@ class ReleaseTaskGraphTest {
         return requireNotNull(dir) { "repository root not found from user.dir" }
     }
 
-    // Given a release build with a version and no signing variables,
+    // Given a release bundle build with a version and no signing variables,
     // When it runs,
-    // Then the signing check runs before the task producing the APK (or the bundle).
-    @Test
-    fun `an APK release build runs the signing check before packaging`() =
-        assertCheckRunsBefore("assembleRelease", "packageRelease")
-
+    // Then the signing check runs before the task producing the bundle.
     @Test
     fun `a bundle release build runs the signing check before packaging`() =
         assertCheckRunsBefore("bundleRelease", "packageReleaseBundle")
