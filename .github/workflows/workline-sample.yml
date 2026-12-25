@@ -19,7 +19,7 @@ on:
 permissions: {}
 
 env:
-  WORKLINE_VERSION: v1.0.0-rc.9          # a release of workline: update it to take a newer one (x-release-please-version)
+  WORKLINE_VERSION: v1.0.0-rc.10          # a release of workline: update it to take a newer one (x-release-please-version)
   # the job summary (--summary) needs the first release after v0.16.0
 
 jobs:
