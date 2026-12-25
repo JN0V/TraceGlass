@@ -2117,6 +2117,34 @@ class TracingViewModelTest {
         }
 
         @Test
+        fun `shareTimelapse after a second compilation saves and shares the second video`() = runTest(testDispatcher) {
+            val uriA = mockk<Uri>(name = "uriA")
+            val uriB = mockk<Uri>(name = "uriB")
+            val exporter = FakeVideoExporter().apply { successUri = uriA }
+            val sharer = FakeVideoSharer()
+            val (vm, _, _) = createExportViewModel(exporter = exporter, sharer = sharer)
+
+            // Compile A and save it to the gallery
+            compileVideo(vm)
+            vm.exportTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(uriA, vm.uiState.value.exportedVideoUri)
+
+            // Compile B: the address of A no longer applies
+            exporter.successUri = uriB
+            compileVideo(vm)
+            assertNull(vm.uiState.value.exportedVideoUri)
+
+            vm.shareTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(2, exporter.exportCalls, "The second video should be saved before sharing")
+            assertEquals(1, sharer.shareCalls)
+            assertEquals(uriB, sharer.lastUri)
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
         fun `discardTimelapse deletes temp video and dismisses dialog`() = runTest(testDispatcher) {
             val (vm, _, _) = createExportViewModel()
             compileVideo(vm)
