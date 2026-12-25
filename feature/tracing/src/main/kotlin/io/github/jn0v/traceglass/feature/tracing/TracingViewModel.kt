@@ -386,6 +386,8 @@ class TracingViewModel(
                             isCompiling = false,
                             compilationProgress = 1f,
                             compiledVideoPath = result.outputFile.absolutePath,
+                            // A new video: the gallery address of a previous one no longer applies
+                            exportedVideoUri = null,
                             showPostCompilationDialog = true
                         )
                     }
