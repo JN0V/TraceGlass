@@ -7,11 +7,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -100,14 +107,21 @@ fun WalkthroughScreen(
 
     if (!permissionGranted) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().systemBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = stringResource(R.string.walkthrough_camera_permission_required),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(32.dp)
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = stringResource(R.string.walkthrough_camera_permission_required),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(32.dp)
+                )
+                // No camera, no ViewModel step here: leave straight to the tracing
+                // screen, which has its own permission request.
+                TextButton(onClick = onComplete) {
+                    Text(stringResource(R.string.walkthrough_skip))
+                }
+            }
         }
         return
     }
@@ -163,11 +177,19 @@ fun WalkthroughScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = stringResource(R.string.walkthrough_select_reference_image),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = stringResource(R.string.walkthrough_select_reference_image),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            // The picker opens by itself only once; this reopens it
+                            // after it was closed empty.
+                            Button(onClick = { photoPickerLauncher.launch("image/*") }) {
+                                Text(stringResource(R.string.walkthrough_choose_picture))
+                            }
+                        }
                     }
                 }
 
@@ -177,6 +199,16 @@ fun WalkthroughScreen(
 
                 WalkthroughStep.COMPLETED -> {
                     // Navigation handled by LaunchedEffect
+                }
+            }
+
+            if (uiState.canSkip) {
+                TextButton(
+                    onClick = viewModel::onSkip,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                ) {
+                    Text(stringResource(R.string.walkthrough_skip))
                 }
             }
         }

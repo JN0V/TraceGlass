@@ -69,6 +69,16 @@ class WalkthroughViewModel(
         _uiState.update { it.copy(step = WalkthroughStep.COMPLETED) }
     }
 
+    /**
+     * Leaves the walkthrough without markers or without a picture: stops the search
+     * timer and completes. Saves no picture and leaves the tooltip flag untouched.
+     */
+    fun onSkip() {
+        timerJob?.cancel()
+        timerJob = null
+        _uiState.update { it.copy(step = WalkthroughStep.COMPLETED, showGuidance = false) }
+    }
+
     override fun onCleared() {
         super.onCleared()
         timerJob?.cancel()

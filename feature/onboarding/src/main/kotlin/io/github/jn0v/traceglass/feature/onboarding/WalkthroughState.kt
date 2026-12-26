@@ -14,4 +14,8 @@ data class WalkthroughUiState(
     val markersDetected: Boolean = false,
     val showGuidance: Boolean = false,
     val imageUri: String? = null
-)
+) {
+    /** "Skip" is offered only while searching for markers or waiting for a picture. */
+    val canSkip: Boolean
+        get() = step == WalkthroughStep.DETECTING_MARKERS || step == WalkthroughStep.PICK_IMAGE
+}
