@@ -78,7 +78,7 @@ fun TracingScreen(
 
     if (uiState.showTimelapseRestoreDialog) {
         AlertDialog(
-            onDismissRequest = { viewModel.onTimelapseRestoreDiscard() },
+            onDismissRequest = { viewModel.onTimelapseRestoreDialogDismissed() },
             title = { Text(stringResource(R.string.timelapse_restore_title)) },
             text = { Text(pluralStringResource(R.plurals.timelapse_restore_message, uiState.pendingTimelapseSnapshotCount, uiState.pendingTimelapseSnapshotCount)) },
             confirmButton = {
@@ -101,7 +101,7 @@ fun TracingScreen(
 
     if (uiState.showResumeSessionDialog) {
         AlertDialog(
-            onDismissRequest = { viewModel.onResumeSessionDeclined() },
+            onDismissRequest = { viewModel.onResumeSessionDialogDismissed() },
             title = { Text(stringResource(R.string.resume_session_title)) },
             text = { Text(stringResource(R.string.resume_session_message)) },
             confirmButton = {
