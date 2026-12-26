@@ -22,7 +22,11 @@ object ImageFileHelper {
                     mimeType?.contains("webp") == true -> ".webp"
                     else -> ".jpg"
                 }
-                val file = File(context.filesDir, "reference_image$extension")
+                // A name never used before, so every stored picture gets an address of its
+                // own: the screen state changes and the image loader's path-keyed cache misses.
+                var n = System.currentTimeMillis()
+                while (File(context.filesDir, "reference_image_$n$extension").exists()) n++
+                val file = File(context.filesDir, "reference_image_$n$extension")
                 val tempFile = File(context.filesDir, "reference_image_tmp$extension")
                 tempFile.outputStream().use { output -> input.copyTo(output) }
                 // Rename first (atomic on same filesystem), then clean up stale files
