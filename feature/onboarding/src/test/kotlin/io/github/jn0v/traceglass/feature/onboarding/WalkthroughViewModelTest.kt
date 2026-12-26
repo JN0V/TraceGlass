@@ -160,6 +160,74 @@ class WalkthroughViewModelTest {
     }
 
     @Nested
+    inner class Skip {
+        @Test
+        fun `onSkip after 15 s of detection completes, saves nothing and stops the timer`() = runVmTest {
+            vm.startDetection()
+            advanceTimeBy(15_100)
+            assertEquals(15, vm.uiState.value.elapsedSeconds)
+
+            vm.onSkip()
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+            assertEquals(0, fakeSessionRepo.saveCount)
+            assertNull(vm.uiState.value.imageUri)
+            assertEquals(0, fakeOnboardingRepo.setTooltipShownCount)
+
+            advanceTimeBy(5_000)
+            assertEquals(15, vm.uiState.value.elapsedSeconds)
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+        }
+
+        @Test
+        fun `onSkip while picking an image completes and saves nothing`() = runVmTest {
+            vm.onProceedToPickImage()
+            vm.onSkip()
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+            assertEquals(0, fakeSessionRepo.saveCount)
+            assertEquals(0, fakeOnboardingRepo.setTooltipShownCount)
+        }
+
+        @Test
+        fun `picking an image on PICK_IMAGE still leads to the tooltip`() = runVmTest {
+            vm.onProceedToPickImage()
+            vm.onImagePicked("file:///x.jpg")
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.SHOW_TOOLTIP, vm.uiState.value.step)
+            assertEquals("file:///x.jpg", vm.uiState.value.imageUri)
+        }
+    }
+
+    @Nested
+    inner class CanSkip {
+        @Test
+        fun `canSkip is true on DETECTING_MARKERS`() {
+            assertTrue(WalkthroughUiState(step = WalkthroughStep.DETECTING_MARKERS).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on MARKERS_FOUND`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.MARKERS_FOUND).canSkip)
+        }
+
+        @Test
+        fun `canSkip is true on PICK_IMAGE`() {
+            assertTrue(WalkthroughUiState(step = WalkthroughStep.PICK_IMAGE).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on SHOW_TOOLTIP`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.SHOW_TOOLTIP).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on COMPLETED`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.COMPLETED).canSkip)
+        }
+    }
+
+    @Nested
     inner class FullFlow {
         @Test
         fun `complete walkthrough flow from detection to completion`() = runVmTest {

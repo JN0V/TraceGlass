@@ -29,6 +29,8 @@
     <!-- WalkthroughScreen -->
     <string name="walkthrough_camera_permission_required">Camera permission is required for the walkthrough</string>
     <string name="walkthrough_select_reference_image">Select a reference image…</string>
+    <string name="walkthrough_skip">Skip</string>
+    <string name="walkthrough_choose_picture">Choose a picture</string>
 
     <!-- DetectingOverlay -->
     <string name="walkthrough_point_camera">Point your camera at your markers</string>
