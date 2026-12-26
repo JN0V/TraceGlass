@@ -16,8 +16,14 @@ class PaperAspectRatioRunningMeanTest {
         return t
     }
 
+    /**
+     * The four markers first seen flat, then leaning: the ratio is the sheet's.
+     * The focal-length rebuild of the paper coords runs here too, but its ratio,
+     * taken from a flat first view, is the sheet's as well: this does not tell
+     * whether the rebuild overrides the reported ratio, only that the ratio holds.
+     */
     @Test
-    fun `first seen flat then leaning - the focal-length rebuild does not override the ratio`() {
+    fun `first seen flat then leaning - ratio is the sheet's`() {
         val calc = OverlayTransformCalculator()
         feed(calc, ProbeSim(distMm = 450.0, tiltDeg = 0.0), 30)
         val t = feed(calc, ProbeSim(distMm = 450.0, tiltDeg = 30.0), 90)
@@ -54,12 +60,23 @@ class PaperAspectRatioRunningMeanTest {
         val settled = feed(calc, sim, 60).paperAspectRatio
         val good = sim.frame()
         val m0 = good.markers[0]
-        val c = m0.corners[0]
-        // Marker 0 collapsed to a point: its sides are 0 px.
-        val collapsed = m0.copy(corners = List(4) { c })
-        val bad = MarkerResult(listOf(collapsed) + good.markers.drop(1), 5L, 720, 1280)
+        val (ox, oy) = m0.corners[0]
+        val k = 0.5f / side(m0.corners)
+        // Marker 0 shrunk about its outer corner to sides of 0.5 px: finite, so only
+        // the 1 px rule keeps this frame out of the mean (a 0 px side is not finite).
+        val shrunk = m0.copy(corners = m0.corners.map { (x, y) ->
+            Pair(ox + (x - ox) * k, oy + (y - oy) * k)
+        })
+        val bad = MarkerResult(listOf(shrunk) + good.markers.drop(1), 5L, 720, 1280)
         var t = OverlayTransform.IDENTITY
         repeat(30) { t = calc.computeSmoothed(bad, 720f, 1280f, t) }
         assertEquals(settled, t.paperAspectRatio, 1e-6f)
     }
+
+    /** The longest side of a marker, px. */
+    private fun side(c: List<Pair<Float, Float>>): Float =
+        (0..3).maxOf { i ->
+            val (x0, y0) = c[i]; val (x1, y1) = c[(i + 1) % 4]
+            kotlin.math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0))
+        }
 }
