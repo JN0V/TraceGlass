@@ -578,6 +578,13 @@ class TracingViewModel(
             // Store pending restore data and show dialog
             pendingRestoreData.set(data)
 
+            if (data.isPictureOnly()) {
+                // A session holding nothing but a picture, as the first-run walkthrough
+                // leaves it: nothing to lose either way, so restore it without asking.
+                onResumeSessionAccepted()
+                return
+            }
+
             _uiState.update { it.copy(showResumeSessionDialog = true) }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             // Transition back to Idle so retry works after cancellation
@@ -589,6 +596,9 @@ class TracingViewModel(
             restoreState.set(RestoreState.Idle)
         }
     }
+
+    /** True when every field but the picture is at its default: what the walkthrough saves. */
+    private fun SessionData.isPictureOnly(): Boolean = this == SessionData(imageUri = imageUri)
 
     fun onResumeSessionAccepted() {
         val data = pendingRestoreData.getAndSet(null) ?: return
