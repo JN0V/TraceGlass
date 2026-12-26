@@ -1,3 +1,6 @@
+<!-- workline
+reader: f118d8ef2dc6
+-->
 # Architecture Reference — Overlay Transform Pipeline
 
 Part of the [architecture reference](architecture.md).
@@ -10,7 +13,12 @@ Part of the [architecture reference](architecture.md).
 
 **State lifecycle**:
 1. **Pre-reference** (0-3 markers first seen): Affine fallback (translate/rotate/scale from marker centroid)
-2. **Reference established** (first 4-marker detection): Stores reference corners. The paper aspect ratio (`OverlayTransform.paperAspectRatio`) is taken from the markers' own sides on every frame where the four markers each have four corners: each outer edge's length is divided by the geometric mean of the two marker sides lying on it, which cancels the camera's tilt without a focal length. It is kept as a running mean (frame n weighs 1/n, n capped at 300); with fewer than four markers it keeps its last value, and `resetReference()` clears it. `rebuildPaperCoords` corrects `calibratedPaperCorners` only.
+2. **Reference established** (first 4-marker detection): Stores reference corners.
+   - The paper aspect ratio (`OverlayTransform.paperAspectRatio`) is taken from the markers' own sides on every frame where the four markers each have four corners.
+   - Each outer edge's length is divided by the geometric mean of the two marker sides lying on it, which cancels the camera's tilt without a focal length.
+   - It is kept as a running mean (frame n weighs 1/n, n capped at 300).
+   - With fewer than four markers it keeps its last value, and `resetReference()` clears it.
+   - `rebuildPaperCoords` corrects `calibratedPaperCorners` only.
 3. **Tracking** (subsequent frames): EMA smoothing + progressive degradation
 
 **Progressive degradation**:
