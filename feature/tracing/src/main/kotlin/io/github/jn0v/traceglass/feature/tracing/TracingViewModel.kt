@@ -488,8 +488,12 @@ class TracingViewModel(
         }
     }
 
+    /**
+     * A tap beside "Timelapse ready!", or Back: the dialog stays, so the compiled video stays
+     * reachable. It closes only by Save to Gallery, Share or Discard.
+     */
     fun onDismissPostCompilationDialog() {
-        _uiState.update { it.copy(showPostCompilationDialog = false) }
+        // Intentionally a no-op.
     }
 
     fun onExportSuccessShown() {
@@ -626,6 +630,14 @@ class TracingViewModel(
         }
     }
 
+    /**
+     * A tap beside "Resume session?", or Back: the dialog stays and nothing is cleared.
+     * Only the "New session" button clears the saved session.
+     */
+    fun onResumeSessionDialogDismissed() {
+        // Intentionally a no-op.
+    }
+
     private fun restoreTimelapseState(data: SessionData) {
         if (!data.isTimelapseRecording && !data.isTimelapsePaused) return
         val storage = snapshotStorage ?: return
@@ -685,6 +697,14 @@ class TracingViewModel(
         viewModelScope.launch(ioDispatcher) {
             cleanupTempFiles()
         }
+    }
+
+    /**
+     * A tap beside "Timelapse snapshots found", or Back: the dialog stays and nothing is deleted.
+     * Only the "Discard" button deletes the snapshots.
+     */
+    fun onTimelapseRestoreDialogDismissed() {
+        // Intentionally a no-op.
     }
 
     private fun resetTracking() {
