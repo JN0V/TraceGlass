@@ -1726,6 +1726,28 @@ class TracingViewModelTest {
         }
 
         @Test
+        fun `picture-only session from the walkthrough is restored without clearing it`() = runTest {
+            mockkStatic(Uri::class)
+            try {
+                val fakeUri = mockk<Uri>()
+                every { Uri.parse(any()) } returns fakeUri
+                val repo = FakeSessionRepository()
+                repo.save(SessionData(imageUri = "file:///img"))
+
+                val viewModel = createViewModel(sessionRepository = repo)
+                viewModel.restoreSession()
+                testDispatcher.scheduler.advanceUntilIdle()
+
+                assertFalse(viewModel.uiState.value.showResumeSessionDialog)
+                assertEquals(fakeUri, viewModel.uiState.value.overlayImageUri)
+                assertEquals(0, repo.clearCount)
+                viewModel.viewModelScope.cancel()
+            } finally {
+                unmockkStatic(Uri::class)
+            }
+        }
+
+        @Test
         fun `restoreSession with no saved data keeps defaults`() = runTest {
             val repo = FakeSessionRepository()
             val viewModel = createViewModel(sessionRepository = repo)
@@ -1740,7 +1762,7 @@ class TracingViewModelTest {
         @Test
         fun `restoreSession only runs once`() = runTest {
             val repo = FakeSessionRepository()
-            repo.save(SessionData(imageUri = "file:///img"))
+            repo.save(SessionData(imageUri = "file:///img", overlayOffsetX = 120f))
 
             val viewModel = createViewModel(sessionRepository = repo)
             viewModel.restoreSession()
@@ -1763,7 +1785,7 @@ class TracingViewModelTest {
 
                 var shouldCancel = true
                 val cancellingRepo = object : SessionRepository {
-                    private val data = MutableStateFlow(SessionData(imageUri = "file:///img"))
+                    private val data = MutableStateFlow(SessionData(imageUri = "file:///img", overlayOffsetX = 120f))
                     override val sessionData: kotlinx.coroutines.flow.Flow<SessionData> = kotlinx.coroutines.flow.flow {
                         if (shouldCancel) throw kotlin.coroutines.cancellation.CancellationException("simulated cancellation")
                         emit(data.value)
@@ -1800,7 +1822,7 @@ class TracingViewModelTest {
             try {
                 var shouldFail = true
                 val failingRepo = object : SessionRepository {
-                    private val data = MutableStateFlow(SessionData(imageUri = "file:///img"))
+                    private val data = MutableStateFlow(SessionData(imageUri = "file:///img", overlayOffsetX = 120f))
                     override val sessionData: kotlinx.coroutines.flow.Flow<SessionData> = kotlinx.coroutines.flow.flow {
                         if (shouldFail) throw java.io.IOException("DataStore corruption")
                         emit(data.value)

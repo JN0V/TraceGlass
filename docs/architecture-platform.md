@@ -17,7 +17,7 @@ Part of the [architecture reference](architecture.md).
 - **Trigger**: Any state change (opacity, position, timelapse, etc.)
 - **Debounce**: 500ms (prevents excessive writes during gesture sequences)
 - **Context**: `NonCancellable` (survives ViewModel clearing)
-- **Restore**: Dialog on cold start if `hasSavedOverlay == true`
+- **Restore**: Dialog on cold start if `hasSavedOverlay == true`, except for a session holding nothing but a picture (every other field at its default, as the first-run walkthrough saves it): restored without asking
 - **Image**: Copied to internal storage (`filesDir/reference_image.*`) for URI stability
 
 ### 5.3 Schema Versioning
