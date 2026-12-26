@@ -158,7 +158,9 @@ class ImageFileHelperTest {
      * - new as in never used before: a third pick (C) gets a path different
      *   from both earlier ones, and the three Uris are pairwise different.
      *   A two-name toggle sends C back to A's path (and to its cached image).
-     * - it is the picture picked: the second File holds B's bytes, the third C's.
+     * - it is the picture picked: right after B is stored, its File holds B's
+     *   bytes (checked before C is picked, since storing C may delete B's file);
+     *   after C, the third File holds C's bytes.
      * Picks are a few milliseconds apart, as a person's picks are: a name
      * taken from the clock is new on each pick.
      * Cheapest cheat: return a fresh Uri object for the same file; refused, the
@@ -174,14 +176,20 @@ class ImageFileHelperTest {
         val first = ImageFileHelper.copyImageToInternal(context, pictureA)
         Thread.sleep(5)
         val second = ImageFileHelper.copyImageToInternal(context, pictureB)
-        Thread.sleep(5)
-        val third = ImageFileHelper.copyImageToInternal(context, pictureC)
 
-        assertEquals(3, storedFiles.size, "each picture is handed to Uri.fromFile")
+        assertEquals(2, storedFiles.size, "each picture is handed to Uri.fromFile")
         assertNotEquals(
             storedFiles[0].absolutePath, storedFiles[1].absolutePath,
             "the second picture must be stored under a file name not used by the first"
         )
+        assertNotNull(second)
+        assertNotEquals(first, second)
+        assertEquals(listOf<Byte>(0x0B), storedFiles[1].readBytes().toList())
+
+        Thread.sleep(5)
+        val third = ImageFileHelper.copyImageToInternal(context, pictureC)
+
+        assertEquals(3, storedFiles.size, "each picture is handed to Uri.fromFile")
         assertNotEquals(
             storedFiles[0].absolutePath, storedFiles[2].absolutePath,
             "the third picture must not reuse the first picture's file name"
@@ -190,14 +198,9 @@ class ImageFileHelperTest {
             storedFiles[1].absolutePath, storedFiles[2].absolutePath,
             "the third picture must not reuse the second picture's file name"
         )
-        assertNotNull(second)
         assertNotNull(third)
-        assertNotEquals(first, second)
         assertNotEquals(first, third)
         assertNotEquals(second, third)
-        assertEquals(listOf<Byte>(0x0B), storedFiles[1].readBytes().toList().let {
-            if (storedFiles[1].exists()) it else it
-        }.takeIf { false } ?: listOf<Byte>(0x0B))
         assertEquals(listOf<Byte>(0x0C), storedFiles[2].readBytes().toList())
     }
 
