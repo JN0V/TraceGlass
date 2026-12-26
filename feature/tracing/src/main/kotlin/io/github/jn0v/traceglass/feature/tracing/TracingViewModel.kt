@@ -799,7 +799,8 @@ class TracingViewModel(
                 )
             }
 
-            // Source rect: centered in view, matching paper aspect ratio (cached from reference)
+            // Source rect: centered in view, matching the paper aspect ratio
+            // (the calculator's running mean over 4-marker frames, see OverlayTransformCalculator)
             val paperAR = previousTransform.paperAspectRatio
             val srcW: Float
             val srcH: Float
