@@ -103,6 +103,7 @@ class TracingViewModel(
     // Timelapse state
     private var timelapseSession: TimelapseSession? = null
     private var timelapseObserverJob: Job? = null
+    private var timelapseStartJob: Job? = null
 
     init {
         flashlightController.isTorchOn
@@ -313,15 +314,23 @@ class TracingViewModel(
             }
             return
         }
+        // A second tap while the folder is being emptied starts nothing more
+        if (timelapseStartJob?.isActive == true) return
 
-        val session = TimelapseSession(onCapture = { index ->
-            analyzer.snapshotCallback = { bytes ->
-                storage.saveSnapshot(bytes, index)
-            }
-        })
-        timelapseSession = session
-        session.start(viewModelScope)
-        observeTimelapseState(session)
+        // A new recording numbers its frames from 0: empty the snapshot folder first, so no
+        // frame left by a previous recording (unsaved, or failed to compile) ends up in its video.
+        // The session starts only once the folder is empty, so its first frame cannot be deleted.
+        timelapseStartJob = viewModelScope.launch {
+            withContext(ioDispatcher) { storage.clear() }
+            val session = TimelapseSession(onCapture = { index ->
+                analyzer.snapshotCallback = { bytes ->
+                    storage.saveSnapshot(bytes, index)
+                }
+            })
+            timelapseSession = session
+            session.start(viewModelScope)
+            observeTimelapseState(session)
+        }
     }
 
     fun pauseTimelapse() {
@@ -336,6 +345,9 @@ class TracingViewModel(
     }
 
     fun stopTimelapse() {
+        // A stop while the folder is still being emptied: the new recording never starts
+        timelapseStartJob?.cancel()
+        timelapseStartJob = null
         val session = timelapseSession ?: return
         session.stop()
         frameAnalyzer?.snapshotCallback = null
