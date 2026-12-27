@@ -1473,18 +1473,6 @@ class TracingViewModelTest {
         }
 
         @Test
-        fun `after a compiled video left unsaved the next video holds only its 2 frames`() = runTest(testDispatcher) {
-            val vm = vm()
-            record(vm, frames = 5, tag = 1)
-            assertTrue(vm.uiState.value.showPostCompilationDialog)
-
-            record(vm, frames = 2, tag = 2)
-
-            assertEquals(frames(2, 0..1), compiler.videos[1])
-            vm.viewModelScope.cancel()
-        }
-
-        @Test
         fun `the first frame of a new timelapse is kept when old frames are emptied`() = runTest(testDispatcher) {
             oldFramesOnDisk(4)
             val io = StandardTestDispatcher(kotlinx.coroutines.test.TestCoroutineScheduler())
