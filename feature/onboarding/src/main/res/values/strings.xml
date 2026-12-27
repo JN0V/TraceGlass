@@ -35,6 +35,7 @@
     <!-- DetectingOverlay -->
     <string name="walkthrough_point_camera">Point your camera at your markers</string>
     <string name="walkthrough_searching">Searching… %1$ds</string>
+    <string name="walkthrough_markers_in_view">%1$d of 4 markers in view</string>
     <string name="walkthrough_guidance_hint">Try adjusting the angle or lighting</string>
 
     <!-- MarkersFoundOverlay -->
