@@ -195,9 +195,12 @@ class TracingViewModelDialogDismissTest {
     // Cheapest wrong change: leave the dismissal hiding the dialog -> dialog false, red.
     @Test
     fun `tap beside Timelapse ready keeps the dialog and its video`() = runTest(testDispatcher) {
-        val vm = viewModel(FakeSessionRepository(), storageWith(3))
+        val vm = viewModel(FakeSessionRepository(), storageWith(0))
         vm.startTimelapse()
         testDispatcher.scheduler.runCurrent()
+        // A new recording starts on an empty folder (#86): the video is made of the frame it captures
+        checkNotNull(vm.frameAnalyzer?.snapshotCallback) { "the timelapse asked for no camera frame" }
+            .invoke(byteArrayOf(1))
         vm.stopTimelapse()
         testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(vm.uiState.value.showPostCompilationDialog)
