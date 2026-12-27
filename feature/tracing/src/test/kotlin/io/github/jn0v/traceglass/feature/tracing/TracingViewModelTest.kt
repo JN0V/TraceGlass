@@ -1398,6 +1398,228 @@ class TracingViewModelTest {
         }
     }
 
+    /** Issue #86: a new timelapse holds only its own frames, whatever the folder held. */
+    @Nested
+    inner class NewTimelapseFrames {
+        private val dir: File = kotlin.io.path.createTempDirectory("stale_frames").toFile()
+        private val snapshotDir = File(dir, "timelapse").apply { mkdirs() }
+        private val storage = DiskSnapshotStorage(snapshotDir)
+        private val compiler = FileRecordingCompiler()
+        private val analyzer = FrameAnalyzer(markerDetector = object : io.github.jn0v.traceglass.core.cv.MarkerDetector {
+            override fun detect(
+                frameBuffer: java.nio.ByteBuffer, width: Int, height: Int,
+                rowStride: Int, rotation: Int
+            ) = MarkerResult(emptyList(), 0L)
+        })
+
+        @AfterEach
+        fun deleteDir() {
+            dir.deleteRecursively()
+        }
+
+        private fun vm(
+            ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = testDispatcher,
+            sessionRepository: FakeSessionRepository = FakeSessionRepository(),
+            exporter: VideoExporter = mockk(relaxed = true)
+        ) = TracingViewModel(
+            flashlightController = fakeFlashlight,
+            sessionRepository = sessionRepository,
+            settingsRepository = FakeSettingsRepository(),
+            frameAnalyzer = analyzer,
+            timelapseOps = TimelapseOperations(
+                snapshotStorage = storage,
+                compiler = compiler,
+                exporter = exporter,
+                sharer = mockk(relaxed = true),
+                cacheDir = dir
+            ),
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = testDispatcher
+        )
+
+        private fun oldFramesOnDisk(count: Int) =
+            repeat(count) { File(snapshotDir, "snapshot_%04d.jpg".format(it)).writeBytes(byteArrayOf(1)) }
+
+        private fun capture(frames: Int, tag: Byte) = repeat(frames) {
+            testDispatcher.scheduler.runCurrent()
+            val deliver = checkNotNull(analyzer.snapshotCallback) { "no camera frame asked" }
+            analyzer.snapshotCallback = null
+            deliver(byteArrayOf(tag))
+            testDispatcher.scheduler.advanceTimeBy(5000)
+        }
+
+        private fun record(vm: TracingViewModel, frames: Int, tag: Byte) {
+            vm.startTimelapse()
+            capture(frames, tag)
+            vm.stopTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+        }
+
+        private fun frames(tag: Int, range: IntRange) = range.map { "snapshot_%04d.jpg:$tag".format(it) }
+
+        @Test
+        fun `after a failed compilation the next video holds only its 2 frames`() = runTest(testDispatcher) {
+            compiler.fail = true
+            val vm = vm()
+            record(vm, frames = 4, tag = 1)
+            assertEquals(frames(1, 0..3), compiler.videos[0])
+            assertNotNull(vm.uiState.value.compilationError)
+            compiler.fail = false
+
+            record(vm, frames = 2, tag = 2)
+
+            assertEquals(frames(2, 0..1), compiler.videos[1])
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
+        fun `after a compiled video left unsaved the next video holds only its 2 frames`() = runTest(testDispatcher) {
+            val vm = vm()
+            record(vm, frames = 5, tag = 1)
+            assertTrue(vm.uiState.value.showPostCompilationDialog)
+
+            record(vm, frames = 2, tag = 2)
+
+            assertEquals(frames(2, 0..1), compiler.videos[1])
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
+        fun `the first frame of a new timelapse is kept when old frames are emptied`() = runTest(testDispatcher) {
+            oldFramesOnDisk(4)
+            val io = StandardTestDispatcher(kotlinx.coroutines.test.TestCoroutineScheduler())
+            val vm = vm(ioDispatcher = io)
+            try {
+                vm.startTimelapse()
+                testDispatcher.scheduler.runCurrent()
+                assertNull(analyzer.snapshotCallback, "no frame asked before the folder is emptied")
+                io.scheduler.runCurrent()
+                testDispatcher.scheduler.runCurrent()
+                val deliver = checkNotNull(analyzer.snapshotCallback) { "no camera frame asked" }
+                analyzer.snapshotCallback = null
+                deliver(byteArrayOf(2))
+                vm.stopTimelapse()
+                repeat(3) {
+                    testDispatcher.scheduler.advanceUntilIdle()
+                    io.scheduler.advanceUntilIdle()
+                }
+
+                assertEquals(frames(2, 0..0), compiler.videos.single())
+            } finally {
+                vm.viewModelScope.cancel()
+            }
+        }
+
+        @Test
+        fun `a second tap on record while the folder is emptied starts nothing more`() = runTest(testDispatcher) {
+            oldFramesOnDisk(4)
+            val io = StandardTestDispatcher(kotlinx.coroutines.test.TestCoroutineScheduler())
+            val vm = vm(ioDispatcher = io)
+            try {
+                vm.startTimelapse()
+                testDispatcher.scheduler.runCurrent()
+                vm.startTimelapse()
+                testDispatcher.scheduler.runCurrent()
+                io.scheduler.runCurrent()
+                testDispatcher.scheduler.runCurrent()
+
+                assertEquals(1, storage.clearCount)
+                assertTrue(vm.uiState.value.isTimelapseRecording)
+            } finally {
+                vm.viewModelScope.cancel()
+            }
+        }
+
+        @Test
+        fun `a stop while the folder is emptied starts no recording`() = runTest(testDispatcher) {
+            val io = StandardTestDispatcher(kotlinx.coroutines.test.TestCoroutineScheduler())
+            val vm = vm(ioDispatcher = io)
+
+            vm.startTimelapse()
+            testDispatcher.scheduler.runCurrent()
+            vm.stopTimelapse()
+            io.scheduler.advanceUntilIdle()
+            testDispatcher.scheduler.runCurrent()
+
+            assertFalse(vm.uiState.value.isTimelapseRecording)
+            assertNull(analyzer.snapshotCallback)
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
+        fun `a paused timelapse resumed keeps its 5 frames`() = runTest(testDispatcher) {
+            val vm = vm()
+            vm.startTimelapse()
+            capture(3, tag = 1)
+            val clearsAtStart = storage.clearCount
+            vm.pauseTimelapse()
+            testDispatcher.scheduler.runCurrent()
+            assertTrue(vm.uiState.value.isTimelapsePaused)
+
+            vm.startTimelapse() // the record button on a paused recording resumes it
+            capture(2, tag = 2)
+            vm.stopTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals(frames(1, 0..2) + frames(2, 3..4), compiler.videos.single())
+            assertEquals(clearsAtStart, storage.clearCount, "resuming does not empty the folder")
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
+        fun `a timelapse continued after a restart keeps its 15 frames`() = runTest(testDispatcher) {
+            oldFramesOnDisk(12)
+            val repo = FakeSessionRepository()
+            repo.save(SessionData(imageUri = "file:///img", isTimelapseRecording = true, timelapseSnapshotCount = 12))
+            mockkStatic(Uri::class)
+            try {
+                every { Uri.parse(any()) } returns mockk()
+                val vm = vm(sessionRepository = repo)
+                vm.restoreSession()
+                vm.onResumeSessionAccepted()
+                testDispatcher.scheduler.advanceUntilIdle()
+                vm.onTimelapseRestoreContinue()
+                capture(3, tag = 2)
+                vm.stopTimelapse()
+                testDispatcher.scheduler.advanceUntilIdle()
+
+                assertEquals(frames(1, 0..11) + frames(2, 12..14), compiler.videos.single())
+                assertEquals(0, storage.clearCount)
+                vm.viewModelScope.cancel()
+            } finally {
+                unmockkStatic(Uri::class)
+            }
+        }
+
+        @Test
+        fun `after a saved video the next video holds 2 frames`() = runTest(testDispatcher) {
+            val exporter = FakeVideoExporter()
+            val vm = vm(exporter = exporter)
+            record(vm, frames = 5, tag = 1)
+            vm.exportTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertEquals(1, exporter.exportCalls)
+
+            record(vm, frames = 2, tag = 2)
+
+            assertEquals(frames(2, 0..1), compiler.videos[1])
+            vm.viewModelScope.cancel()
+        }
+
+        @Test
+        fun `after a discarded video the next video holds 2 frames`() = runTest(testDispatcher) {
+            val vm = vm()
+            record(vm, frames = 5, tag = 1)
+            vm.discardTimelapse()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            record(vm, frames = 2, tag = 2)
+
+            assertEquals(frames(2, 0..1), compiler.videos[1])
+            vm.viewModelScope.cancel()
+        }
+    }
+
     @Nested
     inner class Compilation {
         private val fakeAnalyzer = FrameAnalyzer(markerDetector = object : io.github.jn0v.traceglass.core.cv.MarkerDetector {
@@ -2197,6 +2419,10 @@ class TracingViewModelTest {
                 cacheDir = cacheDir
             )
             compileVideo(vm)
+            // Starting the recording emptied the folder (#86); only what follows the compilation counts
+            storage.clearCalled = false
+
+            testDispatcher.scheduler.advanceUntilIdle()
             assertFalse(storage.clearCalled, "Storage should NOT be cleared yet")
 
             vm.exportTimelapse()
@@ -2802,3 +3028,32 @@ private class FakeVideoSharer {
     }
 }
 
+
+/** Same rules as FileSnapshotStorage: one file per index, listed sorted, kept until clear(). */
+private class DiskSnapshotStorage(private val dir: File) : SnapshotStorage {
+    var clearCount: Int = 0
+        private set
+
+    override fun saveSnapshot(jpegData: ByteArray, index: Int): File =
+        File(dir, "snapshot_%04d.jpg".format(index)).also { it.writeBytes(jpegData) }
+    override fun getSnapshotFiles(): List<File> =
+        dir.listFiles { f -> f.extension == "jpg" }?.sorted() ?: emptyList()
+    override fun getSnapshotCount(): Int = getSnapshotFiles().size
+    override fun clear() {
+        clearCount++
+        dir.listFiles()?.forEach { it.delete() }
+    }
+}
+
+/** Remembers which frames each video was made of, as "file name:recording byte". */
+private class FileRecordingCompiler(var fail: Boolean = false) : TimelapseCompiler {
+    val videos = mutableListOf<List<String>>()
+    override suspend fun compile(
+        snapshotFiles: List<File>, outputFile: File, fps: Int, onProgress: (Float) -> Unit
+    ): CompilationResult {
+        videos.add(snapshotFiles.map { "${it.name}:${it.readBytes().first()}" })
+        if (fail) return CompilationResult.Error("encoder failed")
+        outputFile.writeBytes(byteArrayOf(0))
+        return CompilationResult.Success(outputFile)
+    }
+}
