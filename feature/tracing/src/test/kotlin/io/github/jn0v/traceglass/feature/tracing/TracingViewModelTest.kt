@@ -233,17 +233,36 @@ class TracingViewModelTest {
         }
 
         @Test
-        fun `isSessionActive drives wake lock state`() {
-            // Wake lock (FLAG_KEEP_SCREEN_ON) is wired via DisposableEffect in Compose.
-            // This test verifies the ViewModel state that drives it.
+        fun `session without a picture drives wake lock state`() {
+            // Wake lock (FLAG_KEEP_SCREEN_ON) is wired via DisposableEffect in Compose,
+            // keyed on uiState.keepScreenOn. This test verifies the ViewModel state that drives it.
             val viewModel = createViewModel()
-            assertFalse(viewModel.uiState.value.isSessionActive, "Wake lock off initially")
+            assertFalse(viewModel.uiState.value.keepScreenOn, "Wake lock off initially")
 
             viewModel.onToggleSession()
-            assertTrue(viewModel.uiState.value.isSessionActive, "Wake lock on when session active")
+            assertTrue(viewModel.uiState.value.keepScreenOn, "Wake lock on when session active")
 
             viewModel.onToggleSession()
-            assertFalse(viewModel.uiState.value.isSessionActive, "Wake lock off when session stopped")
+            assertFalse(viewModel.uiState.value.keepScreenOn, "Wake lock off when session stopped with no picture")
+        }
+
+        @Test
+        fun `a shown picture keeps the screen on, with or without a session`() {
+            val viewModel = createViewModel()
+            viewModel.onImageSelected(mockk<Uri>())
+            assertTrue(viewModel.uiState.value.keepScreenOn, "Wake lock on once a picture is shown")
+
+            viewModel.onToggleSession()
+            viewModel.onToggleSession()
+            assertFalse(viewModel.uiState.value.isSessionActive)
+            assertTrue(viewModel.uiState.value.keepScreenOn, "Wake lock kept after Stop while the picture is shown")
+        }
+
+        @Test
+        fun `keepScreenOn follows the picture and the session`() {
+            assertTrue(TracingUiState(overlayImageUri = mockk<Uri>()).keepScreenOn)
+            assertFalse(TracingUiState().keepScreenOn)
+            assertTrue(TracingUiState(isSessionActive = true).keepScreenOn)
         }
 
         @Test
