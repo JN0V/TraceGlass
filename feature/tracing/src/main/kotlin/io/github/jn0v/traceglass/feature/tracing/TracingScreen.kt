@@ -144,6 +144,7 @@ fun TracingScreen(
                 onOverlayGesture = viewModel::onOverlayGesture,
                 onSetViewDimensions = viewModel::setViewDimensions,
                 isSessionActive = uiState.isSessionActive,
+                keepScreenOn = uiState.keepScreenOn,
                 areControlsVisible = uiState.areControlsVisible,
                 onToggleSession = viewModel::onToggleSession,
                 onToggleControlsVisibility = viewModel::onToggleControlsVisibility,

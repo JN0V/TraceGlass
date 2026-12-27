@@ -51,6 +51,10 @@ data class TracingUiState(
 ) {
     val effectiveOpacity: Float
         get() = if (isInvertedMode) 1f - overlayOpacity else overlayOpacity
+
+    /** The screen stays lit while a picture is shown over the camera, or a session is started. */
+    val keepScreenOn: Boolean
+        get() = overlayImageUri != null || isSessionActive
 }
 
 enum class TrackingState {

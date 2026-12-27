@@ -102,6 +102,7 @@ internal fun TracingContent(
     onOverlayGesture: (centroid: Offset, pan: Offset, zoom: Float, rotation: Float) -> Unit,
     onSetViewDimensions: (Float, Float) -> Unit,
     isSessionActive: Boolean,
+    keepScreenOn: Boolean,
     areControlsVisible: Boolean,
     onToggleSession: () -> Unit,
     onToggleControlsVisibility: () -> Unit,
@@ -226,8 +227,8 @@ internal fun TracingContent(
     }
 
     val window = context.findActivity()?.window
-    DisposableEffect(isSessionActive, lifecycleOwner) {
-        if (isSessionActive) {
+    DisposableEffect(keepScreenOn, lifecycleOwner) {
+        if (keepScreenOn) {
             window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
