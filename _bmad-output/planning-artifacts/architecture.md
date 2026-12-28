@@ -29,14 +29,14 @@ Architecture-driving NFRs:
 - NFR2: < 50ms marker detection per frame
 - NFR6: No crash during 60-minute sessions
 - NFR8-9: Session data survives backgrounding and battery death
-- NFR10: Zero network calls — no INTERNET permission
+- NFR10: One network call only — the update check, to `api.github.com`
 - NFR18-25: Strict TDD — architecture must be testable with injectable dependencies
 
 **Scale & Complexity:**
 
 - Primary domain: Native mobile + real-time computer vision
 - Complexity level: Medium-high (CV pipeline + state management + Android lifecycle)
-- Major simplifications: Zero backend, zero network, zero auth, single permission
+- Major simplifications: Zero backend, no network but the update check, zero auth, one dangerous permission
 - Estimated architectural components: ~8-10 modules
 
 ### Technical Constraints & Dependencies
@@ -787,7 +787,7 @@ User Gestures (after lock) ─────────────────�
 |-------------|----------------------|---------|
 | Performance (NFR1-5) | Dedicated CV thread (Dispatchers.Default), no per-frame allocation, JNI buffer pass-through | ✅ |
 | Reliability (NFR6-9) | Session persistence via DataStore, ViewModel survives config changes, SavedStateHandle | ✅ |
-| Privacy (NFR10-13) | No INTERNET permission, no analytics, memory-only image processing, MediaStore for output | ✅ |
+| Privacy (NFR10-13) | INTERNET for the update check only, no analytics, memory-only image processing, MediaStore for output | ✅ |
 | Accessibility (NFR14-17) | Compose built-in accessibility, Material 3 contrast | ✅ |
 | TDD (NFR18-25) | Interfaces for all core modules, Fakes for testing, injected dispatchers, MockK | ✅ |
 

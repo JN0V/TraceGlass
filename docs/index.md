@@ -4,7 +4,7 @@
 
 ## Project Overview
 
-- **Type**: Monorepo (Android multi-module, 9 modules)
+- **Type**: Monorepo (Android multi-module, 10 modules)
 - **Primary Language**: Kotlin 2.1.0
 - **Architecture**: MVVM + Clean Architecture (interface-based DI via Koin)
 - **UI**: Jetpack Compose + Material 3
@@ -17,7 +17,7 @@
 - **Target SDK**: 36 (Android 16)
 - **Build**: Gradle 8.12, AGP 8.8.2
 - **Entry Point**: `app/.../MainActivity.kt` → Compose NavHost
-- **DI Bootstrap**: `app/.../TraceGlassApp.kt` → 6 Koin modules
+- **DI Bootstrap**: `app/.../TraceGlassApp.kt` → 7 Koin modules
 - **Test Runner**: JUnit 5 (Jupiter) on all modules
 
 ## Generated Documentation

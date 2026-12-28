@@ -31,10 +31,11 @@ app                         ← Application shell (navigation, DI bootstrap)
 ├── core:timelapse          ← Timelapse interfaces (storage, compiler, exporter)
 ├── feature:tracing         ← Main tracing screen (ViewModel, Compose UI)
 ├── feature:onboarding      ← First-time setup (carousel, walkthrough, guides)
-└── feature:timelapse       ← Timelapse implementations (MediaCodec, MediaStore)
+├── feature:timelapse       ← Timelapse implementations (MediaCodec, MediaStore)
+└── feature:update          ← Newer version: asks GitHub, offers it in a banner
 ```
 
-**9 modules total**: 1 app shell + 5 core libraries + 3 feature modules
+**10 modules total**: 1 app shell + 5 core libraries + 4 feature modules
 
 ## Key Features
 
@@ -48,6 +49,7 @@ app                         ← Application shell (navigation, DI bootstrap)
 8. **Session Persistence** — Auto-save/restore via DataStore (survives app restart)
 9. **Break Reminders** — Configurable timer with notification tone
 10. **Onboarding** — 3-page carousel + interactive camera walkthrough + setup guides
+11. **Update Offer** — Asks GitHub once a day for a newer version (the app's only network call) and offers it outside any drawing
 
 ## Technology Stack Summary
 

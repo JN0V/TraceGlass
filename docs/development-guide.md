@@ -72,6 +72,7 @@ Android Studio should auto-install the NDK. If not:
 ./gradlew :feature:tracing:test       # ViewModel tests (largest suite)
 ./gradlew :feature:onboarding:test    # Onboarding flow tests
 ./gradlew :feature:timelapse:test     # Timelapse pipeline tests
+./gradlew :feature:update:test        # Update check tests
 
 # Instrumented tests (requires device/emulator)
 ./gradlew connectedAndroidTest
@@ -94,7 +95,8 @@ TraceGlass/
 ├── feature/
 │   ├── tracing/            # Main tracing screen
 │   ├── onboarding/         # First-time UX
-│   └── timelapse/          # Timelapse implementations
+│   ├── timelapse/          # Timelapse implementations
+│   └── update/             # Offer of a newer version
 ├── sdk/                    # OpenCV Android SDK
 └── _bmad-output/           # Specs & stories
 ```
@@ -169,6 +171,8 @@ Trigger: push to main, pull requests
 # APK location
 app/build/outputs/apk/release/app-release.apk
 ```
+
+The app offers its own updates: a release build whose version is `X.Y.Z` asks GitHub for the latest release and offers it when its tag, `vX.Y.Z`, is higher and it holds a file named `TraceGlass.apk`. A build without a release version (`0.1.0-dev`) and a debug build never ask, so this cannot be tried on them.
 
 **ProGuard rules**:
 - Koin DI classes kept (runtime name resolution)

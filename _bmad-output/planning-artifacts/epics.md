@@ -71,7 +71,7 @@ This document provides the complete epic and story breakdown for TraceGlass, dec
 - NFR7: Temporary loss of marker detection must recover within 500ms without user intervention
 - NFR8: Time-lapse data must survive app backgrounding and return to foreground
 - NFR9: No data loss if battery dies during session
-- NFR10: Zero network calls — no INTERNET permission in manifest
+- NFR10: One network call only — the update check, to `api.github.com`
 - NFR11: No user data collection, no analytics, no telemetry
 - NFR12: Imported images processed in memory only — no copies stored by the app
 - NFR13: Time-lapse videos saved only where user expects (shared Movies/ directory)
@@ -791,7 +791,7 @@ So that I can prepare everything I need to start tracing.
 **Given** the user accesses external download links
 **When** they tap "Download printable marker sheet" (FR26) or "Download 3D stand model" (FR27)
 **Then** the system browser opens with the respective URL
-**And** no network permission is added to the app (links open in external browser)
+**And** the links need no network permission (they open in external browser)
 
 **Given** the device camera does not support ultra-wide (minZoomRatio >= 1.0)
 **When** the setup guide is displayed

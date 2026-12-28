@@ -21,6 +21,8 @@ Part of the [architecture reference](architecture.md).
 | `FakeFlashlightController` | core:camera | Configurable hasFlashlight |
 | `FakeMarkerDetector` | core:cv | Returns configured results, counts calls |
 | `FakeSessionRepository` | core:session | In-memory DataStore, tracks save/clear counts |
+| `FakeUpdateRepository` | feature:update | In-memory, can refuse writes |
+| `FakeLatestReleaseSource` | feature:update | Configured answer and delay, counts asks |
 
 ### 10.3 Test Distribution
 
@@ -33,6 +35,7 @@ Part of the [architecture reference](architecture.md).
 | feature:tracing | 6 (~100+ tests) | ViewModel state machine, gestures, timelapse |
 | feature:onboarding | 4 (~20 tests) | Page navigation, walkthrough flow |
 | feature:timelapse | 5 (~30 tests) | Storage, compilation, DI |
+| feature:update | 6 (47 tests) | Version comparison, once a day, "Later", what is sent |
 
 ### 10.4 Known Testing Patterns
 

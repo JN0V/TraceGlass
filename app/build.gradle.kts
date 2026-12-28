@@ -128,6 +128,13 @@ tasks.whenTaskAdded {
     }
 }
 
+// The same for NetworkUseTest, which reads what the app may do on the network.
+tasks.withType<Test>().configureEach {
+    inputs.files(file("src/main/AndroidManifest.xml"), file("src/main/res/xml/network_security_config.xml"))
+        .withPropertyName("networkFilesReadByTests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(project(":core:camera"))
     implementation(project(":core:cv"))
@@ -135,6 +142,7 @@ dependencies {
     implementation(project(":feature:tracing"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:timelapse"))
+    implementation(project(":feature:update"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

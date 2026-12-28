@@ -32,6 +32,8 @@ GitHub Actions (`ci.yml`):
 | Measure | Location |
 |---------|----------|
 | Cleartext HTTP blocked | `network_security_config.xml` |
+| One host trusted, `api.github.com` (update check); no other certificate is accepted | `network_security_config.xml` |
+| Permissions: `CAMERA` and `INTERNET` only, checked by `NetworkUseTest` | `AndroidManifest.xml` |
 | Stack protector | CMake: `-fstack-protector-strong` |
 | FORTIFY_SOURCE | CMake: `-D_FORTIFY_SOURCE=2` |
 | RELRO + NOW | CMake: `-Wl,-z,relro -Wl,-z,now` |

@@ -11,6 +11,7 @@ Part of the [architecture reference](architecture.md).
 | `session_prefs` | Session state | `SessionRepository` | 16 (URI, transform, timelapse, lock, viewport) |
 | `settings_prefs` | User settings | `SettingsRepository` | 4 (audio, break, interval, perspective) |
 | `onboarding_prefs` | Onboarding | `OnboardingRepository` | 3 (completed, tooltip, tier) |
+| `update_prefs` | Update offer | `UpdateRepository` | 3 (last check, latest version, "Later") |
 
 ### 5.2 Session Save Strategy
 

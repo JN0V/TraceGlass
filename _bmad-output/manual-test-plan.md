@@ -852,3 +852,44 @@
 - **Marker printing:** ArUco 4x4 markers ID #0 and #1 must be printed clearly at approximately 2 cm for tracking tests. The marker sheet can be downloaded from the Setup Guide's external link.
 - **Timing tests:** Break reminder tests (Section 9) require waiting for real-time intervals. Use the minimum 5-minute interval to keep test duration reasonable.
 - **Fresh install:** Sections 1 and 2 require a fresh install or cleared app data. Document the initial app data state before each test run.
+
+---
+
+## 10. Update Offer
+
+A debug build never asks for updates. These cases need a release build whose version (`X.Y.Z`) is lower than the latest release on GitHub, and that release must hold `TraceGlass.apk`.
+
+### TC-UPD-01: Newer version offered on the empty tracing screen
+**Description:** Verify the banner shows when a newer version is out.
+**Steps:**
+1. On a fresh install with the network on, launch the app and skip the onboarding.
+**Expected Result:** On the tracing screen, with no picture, a banner says "TraceGlass X.Y.Z is available", with "Later" and "Download". It covers neither the marker indicator nor the "+" button.
+
+### TC-UPD-02: Download opens the browser
+**Description:** Verify "Download" gets the APK through the browser.
+**Steps:**
+1. With the banner shown, tap "Download". Repeat on a phone that has the GitHub app.
+2. Open the downloaded file and accept the install.
+**Expected Result:** The browser opens and downloads `TraceGlass.apk`. Android asks whether to install it. The new version replaces the old one, keeps its data, and shows no banner.
+
+### TC-UPD-03: Later hides the offer for seven days
+**Description:** Verify "Later" holds.
+**Steps:**
+1. With the banner shown, tap "Later".
+2. Force-stop and relaunch the app.
+**Expected Result:** The banner goes at once and does not come back before seven days.
+
+### TC-UPD-04: Never during a drawing
+**Description:** Verify the banner stays away from the picture and the session.
+**Steps:**
+1. With the banner shown, pick an image.
+2. Open Settings from the menu, then go back.
+3. Start a session and open Settings again.
+**Expected Result:** The banner goes as soon as the picture shows, and is never over it. It shows at the bottom of Settings while no session runs, and not while one runs.
+
+### TC-UPD-05: No network
+**Description:** Verify a failed ask is silent.
+**Steps:**
+1. Clear the app's data, turn on airplane mode and launch the app.
+2. Turn airplane mode off, leave the app and come back.
+**Expected Result:** Nothing is said without a network. The banner shows shortly after coming back.
