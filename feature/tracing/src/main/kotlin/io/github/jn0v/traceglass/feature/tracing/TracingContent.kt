@@ -127,6 +127,7 @@ internal fun TracingContent(
     showLockSnackbar: Boolean = false,
     onLockSnackbarShown: () -> Unit = {},
     showImageUnreadableMessage: Boolean = false,
+    imageUnreadablePicks: Int = 0,
     onImageUnreadableMessageShown: () -> Unit = {},
     isTimelapseRecording: Boolean = false,
     isTimelapsePaused: Boolean = false,
@@ -186,10 +187,11 @@ internal fun TracingContent(
     }
 
     val imageUnreadableText = stringResource(R.string.image_unreadable_message)
-    LaunchedEffect(showImageUnreadableMessage) {
-        if (showImageUnreadableMessage) {
+    // Keyed on the count of unreadable picks, not on the field alone: the field can go
+    // true, false and true while the app is stopped, which would not start the effect again.
+    LaunchedEffect(imageUnreadablePicks) {
+        showImageUnreadableMessageOnce(showImageUnreadableMessage, onImageUnreadableMessageShown) {
             snackbarHostState.showSnackbar(imageUnreadableText)
-            onImageUnreadableMessageShown()
         }
     }
 
@@ -678,4 +680,19 @@ private fun Context.findActivity(): android.app.Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+/**
+ * Shows the unreadable-picture message once for a pick: nothing when [show] is false; else
+ * [onShown] first, so a screen built again (the phone turned) does not show it a second
+ * time, then [showSnackbar].
+ */
+internal suspend fun showImageUnreadableMessageOnce(
+    show: Boolean,
+    onShown: () -> Unit,
+    showSnackbar: suspend () -> Unit
+) {
+    if (!show) return
+    onShown()
+    showSnackbar()
 }

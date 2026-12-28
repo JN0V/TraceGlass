@@ -34,6 +34,8 @@ data class TracingUiState(
     val showUnlockConfirmDialog: Boolean = false,
     val showLockSnackbar: Boolean = false,
     val showImageUnreadableMessage: Boolean = false,
+    /** One more for each unreadable pick: the screen shows the message again on each. */
+    val imageUnreadablePicks: Int = 0,
     val isTimelapseRecording: Boolean = false,
     val isTimelapsePaused: Boolean = false,
     val snapshotCount: Int = 0,

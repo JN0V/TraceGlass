@@ -155,10 +155,14 @@ class TracingViewModel(
     /**
      * The screen calls this when a picked picture could not be read (its copy gave nothing).
      * The picture shown stays, so the session keeps saving it; a short message says the new
-     * one could not be read, until it is dismissed or a good picture is chosen.
+     * one could not be read, until it is shown or a good picture is chosen. Each call counts
+     * one more pick in [TracingUiState.imageUnreadablePicks], so a second bad pick shows the
+     * message again even when the field went true, false and true while the screen was away.
      */
     fun onImageUnreadable() {
-        _uiState.update { it.copy(showImageUnreadableMessage = true) }
+        _uiState.update {
+            it.copy(showImageUnreadableMessage = true, imageUnreadablePicks = it.imageUnreadablePicks + 1)
+        }
     }
 
     fun onImageUnreadableMessageShown() {

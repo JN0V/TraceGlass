@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
 import android.content.Context
 import android.net.Uri
+import java.io.File
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +73,7 @@ fun TracingScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        uri?.let { onPicturePicked(context, viewModel, it) }
+        onPickerResult(context, viewModel, uri)
     }
 
     if (uiState.showTimelapseRestoreDialog) {
@@ -170,6 +171,7 @@ fun TracingScreen(
                 showLockSnackbar = uiState.showLockSnackbar,
                 onLockSnackbarShown = viewModel::onLockSnackbarShown,
                 showImageUnreadableMessage = uiState.showImageUnreadableMessage,
+                imageUnreadablePicks = uiState.imageUnreadablePicks,
                 onImageUnreadableMessageShown = viewModel::onImageUnreadableMessageShown,
                 isTimelapseRecording = uiState.isTimelapseRecording,
                 isTimelapsePaused = uiState.isTimelapsePaused,
@@ -210,11 +212,26 @@ fun TracingScreen(
 }
 
 /**
- * What the screen does with a picture the picker gives: store a copy in the app, then hand
- * the copy's result to [onPictureCopied].
+ * The picker's result, as the screen's picker callback hands it over: nothing picked does
+ * nothing; a picked picture is copied, checked as a picture by [ImageFileHelper.isDecodablePicture],
+ * and handed on by [onPicturePicked].
  */
-internal fun onPicturePicked(context: Context, viewModel: TracingViewModel, picked: Uri) {
-    onPictureCopied(viewModel, ImageFileHelper.copyImageToInternal(context, picked))
+internal fun onPickerResult(context: Context, viewModel: TracingViewModel, picked: Uri?) {
+    picked ?: return
+    onPicturePicked(context, viewModel, picked, ImageFileHelper::isDecodablePicture)
+}
+
+/**
+ * What the screen does with a picture the picker gives: store a copy in the app, if it
+ * passes [isPicture], then hand the copy's result to [onPictureCopied].
+ */
+internal fun onPicturePicked(
+    context: Context,
+    viewModel: TracingViewModel,
+    picked: Uri,
+    isPicture: (File) -> Boolean = { true }
+) {
+    onPictureCopied(viewModel, ImageFileHelper.copyImageToInternal(context, picked, isPicture))
 }
 
 /**
