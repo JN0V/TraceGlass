@@ -48,7 +48,7 @@ Android Studio should auto-install the NDK. If not:
 # Debug build (all ABIs)
 ./gradlew assembleDebug
 
-# Release build (minified, shrunk)
+# Release build (minified, shrunk, phones only: arm64-v8a and armeabi-v7a)
 ./gradlew assembleRelease
 
 # Build + install on connected device
@@ -187,7 +187,7 @@ keytool -exportcert -keystore release.jks -alias <alias> | sha256sum
 
 Keep a copy of the keystore: a phone refuses an update signed with another key.
 
-To build the release APK yourself (minified, shrunk, unsigned):
+To build the release APK yourself (minified, shrunk, unsigned, for phones only):
 
 ```bash
 ./gradlew assembleRelease

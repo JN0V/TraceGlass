@@ -68,6 +68,22 @@ class ReleaseSigningTest {
         assertTrue(!build.contains("environment:"), "the job build must not enter the environment release")
     }
 
+    // Given a phone, arm64-v8a or armeabi-v7a,
+    // When the release APK is built,
+    // Then it holds the libraries of both, no other, and the workflow checks it.
+    @Test
+    fun `the release is for phones only`() {
+        val release = appBuildScript().substringAfter("        release {").substringBefore("\n        }\n")
+        assertTrue(
+            release.contains("""abiFilters += listOf("arm64-v8a", "armeabi-v7a")"""),
+            "the release build must hold arm64-v8a and armeabi-v7a alone"
+        )
+        assertTrue(
+            jobs().first.contains("[ \"\$abis\" = \"arm64-v8a armeabi-v7a\" ]"),
+            "release.yml must check which phones the APK is for"
+        )
+    }
+
     // Given the job that holds the key,
     // When it publishes the APK,
     // Then it runs nothing of the project, and stops on a missing secret or another key.

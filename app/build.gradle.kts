@@ -24,6 +24,8 @@ val releaseVersionCode: Int = run {
 
 android {
     namespace = "io.github.jn0v.traceglass"
+    // The NDK whose strip tool takes the debug symbols out of the native libraries.
+    ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         applicationId = "io.github.jn0v.traceglass"
@@ -46,6 +48,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Phones only: x86_64 serves the emulator, which runs the debug build.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // No signingConfig: Gradle never holds the key. The APK comes out unsigned, and
             // release.yml signs it in a job of its own.
         }

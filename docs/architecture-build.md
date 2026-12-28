@@ -13,11 +13,11 @@ Part of the [architecture reference](architecture.md).
 
 ### 11.2 ABI Support
 
-| ABI | Device Type |
-|-----|-------------|
-| arm64-v8a | Modern phones (Pixel, Samsung, OnePlus) |
-| armeabi-v7a | Older 32-bit ARM devices |
-| x86_64 | Emulators (Intel/AMD) |
+| ABI | Device Type | Builds |
+|-----|-------------|--------|
+| arm64-v8a | Modern phones (Pixel, Samsung, OnePlus) | debug, release |
+| armeabi-v7a | Older 32-bit ARM devices | debug, release |
+| x86_64 | Emulators (Intel/AMD) | debug |
 
 ### 11.3 CI/CD
 

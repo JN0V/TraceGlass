@@ -93,6 +93,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
           grep -F "package: name='io.github.jn0v.traceglass' versionCode='$CODE' versionName='$TRACEGLASS_VERSION_NAME' " badging.txt ||
             { echo "::error::the APK does not say version $TRACEGLASS_VERSION_NAME ($CODE)"; head -n 1 badging.txt; exit 1; }
+          # Every library, then the app's own: for both kinds of phones, and no other.
+          for libs in 'lib/*' 'lib/*/libtraceglass_cv.so'; do
+            abis=$(unzip -Z1 "$apk" "$libs" | cut -d/ -f2 | sort -u | xargs)
+            [ "$abis" = "arm64-v8a armeabi-v7a" ] ||
+              { echo "::error::the APK holds $libs for '$abis', not for arm64-v8a and armeabi-v7a alone"; exit 1; }
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
