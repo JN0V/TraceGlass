@@ -148,23 +148,17 @@ class TracingViewModel(
 
     fun onImageSelected(uri: Uri?) {
         uri ?: return
-        _uiState.update { it.copy(overlayImageUri = uri) }
+        _uiState.update { it.copy(overlayImageUri = uri, showImageUnreadableMessage = false) }
         viewModelScope.launch { saveSession() }
     }
 
     /**
-     * A picture picked by the person: [copy] stores it in the app and answers its stored
-     * address, or null when it cannot be read. On null the picture shown stays, nothing is
-     * saved, and a short message says the new one could not be read; the picker's own
-     * address is never shown nor saved.
+     * The screen calls this when a picked picture could not be read (its copy gave nothing).
+     * The picture shown stays, so the session keeps saving it; a short message says the new
+     * one could not be read, until it is dismissed or a good picture is chosen.
      */
-    fun onImagePicked(picked: Uri, copy: (Uri) -> Uri?) {
-        val stored = copy(picked)
-        if (stored == null) {
-            _uiState.update { it.copy(showImageUnreadableMessage = true) }
-            return
-        }
-        onImageSelected(stored)
+    fun onImageUnreadable() {
+        _uiState.update { it.copy(showImageUnreadableMessage = true) }
     }
 
     fun onImageUnreadableMessageShown() {

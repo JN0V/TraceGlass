@@ -210,10 +210,18 @@ fun TracingScreen(
 }
 
 /**
- * What the screen does with a picture the picker gives: store a copy in the app and show
- * that copy. A picture that cannot be read keeps the one shown (the picker's own address is
- * never handed over) and shows a short message.
+ * What the screen does with a picture the picker gives: store a copy in the app, then hand
+ * the copy's result to [onPictureCopied].
  */
 internal fun onPicturePicked(context: Context, viewModel: TracingViewModel, picked: Uri) {
-    viewModel.onImagePicked(picked) { ImageFileHelper.copyImageToInternal(context, it) }
+    onPictureCopied(viewModel, ImageFileHelper.copyImageToInternal(context, picked))
+}
+
+/**
+ * The copy's result, given to the view model: the stored copy is shown; no copy (a picture
+ * that cannot be read) keeps the one shown and shows a short message. The picker's own
+ * address is never handed over.
+ */
+internal fun onPictureCopied(viewModel: TracingViewModel, copied: Uri?) {
+    if (copied == null) viewModel.onImageUnreadable() else viewModel.onImageSelected(copied)
 }
