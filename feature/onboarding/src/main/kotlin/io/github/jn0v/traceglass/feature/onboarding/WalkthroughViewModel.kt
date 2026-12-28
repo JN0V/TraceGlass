@@ -40,6 +40,13 @@ class WalkthroughViewModel(
         }
     }
 
+    /** The number of the sheet's markers in the last picture; applied only while searching. */
+    fun onMarkersInView(count: Int) {
+        _uiState.update {
+            if (it.step == WalkthroughStep.DETECTING_MARKERS) it.copy(markersInView = count) else it
+        }
+    }
+
     fun onMarkersDetected() {
         timerJob?.cancel()
         _uiState.update {
