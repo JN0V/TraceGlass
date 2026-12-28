@@ -10,6 +10,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -57,8 +58,8 @@ class ImageFileHelperTest {
         val result = ImageFileHelper.copyImageToInternal(context, sourceUri)
 
         assertEquals(expectedUri, result)
-        val outputFile = File(tempDir, "reference_image.jpg")
-        assertTrue(outputFile.exists())
+        val outputFile = tempDir.listFiles()!!.single()
+        assertTrue(outputFile.name.matches(Regex("""reference_image_\d+\.jpg""")), outputFile.name)
         assertEquals(imageBytes.toList(), outputFile.readBytes().toList())
     }
 
@@ -90,7 +91,7 @@ class ImageFileHelperTest {
     }
 
     @Test
-    fun `overwrites existing reference image file`() {
+    fun `replaces existing reference image file`() {
         // Pre-create a file with old content
         val oldFile = File(tempDir, "reference_image.jpg")
         oldFile.writeBytes(byteArrayOf(0x01, 0x02))
@@ -103,7 +104,8 @@ class ImageFileHelperTest {
         val result = ImageFileHelper.copyImageToInternal(context, sourceUri)
 
         assertEquals(expectedUri, result)
-        assertEquals(newBytes.toList(), oldFile.readBytes().toList())
+        assertFalse(oldFile.exists())
+        assertEquals(newBytes.toList(), tempDir.listFiles()!!.single().readBytes().toList())
     }
 
     @Test
@@ -116,7 +118,7 @@ class ImageFileHelperTest {
 
         ImageFileHelper.copyImageToInternal(context, sourceUri)
 
-        val outputFile = File(tempDir, "reference_image.png")
-        assertTrue(outputFile.exists())
+        val outputFile = tempDir.listFiles()!!.single()
+        assertTrue(outputFile.name.matches(Regex("""reference_image_\d+\.png""")), outputFile.name)
     }
 }
