@@ -162,7 +162,8 @@ TraceGlass/
 │   └── implementation-artifacts/     # 37 story files + sprint-status.yaml
 │
 ├── .github/workflows/
-│   └── ci.yml                        # Build + test + lint on push/PR
+│   ├── ci.yml                        # Build + test + lint on push/PR
+│   └── release.yml                   # Signs and publishes the APK on each change of the app
 │
 ├── build.gradle.kts                  # Root: subprojects config, JUnit 5 platform
 ├── settings.gradle.kts               # Module includes, dependency resolution
