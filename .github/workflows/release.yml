@@ -143,7 +143,7 @@ jobs:
           "$tools/apksigner" verify --print-certs TraceGlass.apk > certs.txt
           cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
           [ -n "$ANDROID_CERT_SHA256" ] ||
-            { echo "::error::nothing is published: the certificate's SHA-256 is $cert. Check that it is your key's, then set the variable ANDROID_CERT_SHA256 of the environment release to it, and run this workflow again by hand, on main"; exit 1; }
+            { echo "::error::nothing is published: the certificate's SHA-256 is $cert, and the keystore file's starts with $(sha256sum "$key" | cut -c1-16). Check that they are your keystore's, then set the variable ANDROID_CERT_SHA256 of the environment release to it, and run this workflow again by hand, on main"; exit 1; }
           # Another key would make every phone refuse the update.
           [ "$cert" = "$ANDROID_CERT_SHA256" ] ||
             { echo "::error::nothing is published: signed with an unexpected certificate, $cert"; cat certs.txt; exit 1; }

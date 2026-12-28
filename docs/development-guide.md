@@ -181,10 +181,11 @@ The job `publish` runs in the GitHub environment `release`, open to the branch `
 | `TRACEGLASS_KEY_PASSWORD` | Repository secret | The key's password |
 | `ANDROID_CERT_SHA256` | Variable of the environment | The certificate's SHA-256: 64 lower-case hex digits, no colons |
 
-When a secret is missing, the run fails and publishes nothing. When `ANDROID_CERT_SHA256` is empty or is another certificate's, the run also publishes nothing, and its error gives the SHA-256 of the certificate it signed with. To set the variable the first time, take that value, check it against your keystore, then run the workflow by hand:
+When a secret is missing, the run fails and publishes nothing. When `ANDROID_CERT_SHA256` is empty or is another certificate's, the run also publishes nothing, and its error gives the SHA-256 of the certificate it signed with. To set the variable the first time, take that value, check it against your keystore, then run the workflow by hand. While the variable is empty, the error also gives the first 16 digits of the keystore file's own SHA-256, which you can check without its password:
 
 ```bash
-keytool -exportcert -keystore release.jks -alias <alias> | sha256sum
+sha256sum release.jks                                                  # the file
+keytool -exportcert -keystore release.jks -alias <alias> | sha256sum   # its certificate
 ```
 
 Keep a copy of the keystore: a phone refuses an update signed with another key.
