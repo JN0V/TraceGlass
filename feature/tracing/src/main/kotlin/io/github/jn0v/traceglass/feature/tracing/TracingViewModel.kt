@@ -152,6 +152,25 @@ class TracingViewModel(
         viewModelScope.launch { saveSession() }
     }
 
+    /**
+     * A picture picked by the person: [copy] stores it in the app and answers its stored
+     * address, or null when it cannot be read. On null the picture shown stays, nothing is
+     * saved, and a short message says the new one could not be read; the picker's own
+     * address is never shown nor saved.
+     */
+    fun onImagePicked(picked: Uri, copy: (Uri) -> Uri?) {
+        val stored = copy(picked)
+        if (stored == null) {
+            _uiState.update { it.copy(showImageUnreadableMessage = true) }
+            return
+        }
+        onImageSelected(stored)
+    }
+
+    fun onImageUnreadableMessageShown() {
+        _uiState.update { it.copy(showImageUnreadableMessage = false) }
+    }
+
     fun onOpacityChanged(opacity: Float) {
         _uiState.update { it.copy(overlayOpacity = opacity.coerceIn(0f, 1f)) }
         debounceSave()

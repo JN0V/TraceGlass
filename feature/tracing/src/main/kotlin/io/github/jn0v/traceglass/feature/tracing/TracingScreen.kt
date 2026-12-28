@@ -9,6 +9,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,10 +72,7 @@ fun TracingScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        uri?.let {
-            val internalUri = ImageFileHelper.copyImageToInternal(context, it)
-            viewModel.onImageSelected(internalUri ?: it)
-        }
+        uri?.let { onPicturePicked(context, viewModel, it) }
     }
 
     if (uiState.showTimelapseRestoreDialog) {
@@ -170,6 +169,8 @@ fun TracingScreen(
                 onViewportPan = viewModel::onViewportPan,
                 showLockSnackbar = uiState.showLockSnackbar,
                 onLockSnackbarShown = viewModel::onLockSnackbarShown,
+                showImageUnreadableMessage = uiState.showImageUnreadableMessage,
+                onImageUnreadableMessageShown = viewModel::onImageUnreadableMessageShown,
                 isTimelapseRecording = uiState.isTimelapseRecording,
                 isTimelapsePaused = uiState.isTimelapsePaused,
                 snapshotCount = uiState.snapshotCount,
@@ -206,4 +207,13 @@ fun TracingScreen(
             )
         }
     }
+}
+
+/**
+ * What the screen does with a picture the picker gives: store a copy in the app and show
+ * that copy. A picture that cannot be read keeps the one shown (the picker's own address is
+ * never handed over) and shows a short message.
+ */
+internal fun onPicturePicked(context: Context, viewModel: TracingViewModel, picked: Uri) {
+    viewModel.onImagePicked(picked) { ImageFileHelper.copyImageToInternal(context, it) }
 }

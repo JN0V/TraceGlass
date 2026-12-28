@@ -126,6 +126,8 @@ internal fun TracingContent(
     onViewportPan: (Offset) -> Unit = {},
     showLockSnackbar: Boolean = false,
     onLockSnackbarShown: () -> Unit = {},
+    showImageUnreadableMessage: Boolean = false,
+    onImageUnreadableMessageShown: () -> Unit = {},
     isTimelapseRecording: Boolean = false,
     isTimelapsePaused: Boolean = false,
     snapshotCount: Int = 0,
@@ -180,6 +182,14 @@ internal fun TracingContent(
         if (showLockSnackbar) {
             snackbarHostState.showSnackbar(overlayLockedText)
             onLockSnackbarShown()
+        }
+    }
+
+    val imageUnreadableText = stringResource(R.string.image_unreadable_message)
+    LaunchedEffect(showImageUnreadableMessage) {
+        if (showImageUnreadableMessage) {
+            snackbarHostState.showSnackbar(imageUnreadableText)
+            onImageUnreadableMessageShown()
         }
     }
 
