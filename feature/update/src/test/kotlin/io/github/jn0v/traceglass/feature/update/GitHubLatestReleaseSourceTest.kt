@@ -1,0 +1,92 @@
+package io.github.jn0v.traceglass.feature.update
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URL
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Asks a small server on this machine: what goes out, and what is made of its answer. */
+class GitHubLatestReleaseSourceTest {
+
+    private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+    private val request = CompletableFuture<List<String>>()
+
+    @AfterEach
+    fun tearDown() {
+        server.close()
+    }
+
+    /** Takes one request and gives [answer]; with null, says nothing and keeps the line open. */
+    private fun serve(answer: String?) {
+        thread(isDaemon = true) {
+            runCatching {
+                val socket = server.accept()
+                val lines = socket.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }
+                request.complete(lines.toList())
+                if (answer != null) socket.use { it.getOutputStream().write(answer.toByteArray()) }
+            }
+        }
+    }
+
+    private fun source() = GitHubLatestReleaseSource(
+        URL("http://${server.inetAddress.hostAddress}:${server.localPort}/repos/JN0V/TraceGlass/releases/latest")
+    )
+
+    @Test
+    fun `gives the answer's text`() = runBlocking {
+        serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+
+        assertEquals("{}", source().fetch())
+    }
+
+    @Test
+    fun `says nothing of the phone or the person`() = runBlocking {
+        System.setProperty("http.agent", "Dalvik/2.1.0 (Linux; U; Android 16; Pixel 9 Pro)")
+        try {
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+            source().fetch()
+        } finally {
+            System.clearProperty("http.agent")
+        }
+
+        val lines = request.get(5, TimeUnit.SECONDS)
+        assertEquals("GET /repos/JN0V/TraceGlass/releases/latest HTTP/1.1", lines.first())
+        assertTrue("User-Agent: TraceGlass" in lines, "the app names itself and nothing more: $lines")
+        val names = lines.drop(1).map { it.substringBefore(':').lowercase() }.toSet()
+        val expected = setOf("accept", "user-agent", "host", "connection", "cache-control", "pragma")
+        assertTrue(expected.containsAll(names), "unexpected headers: ${names - expected}")
+    }
+
+    @Test
+    fun `a refusal is a failure`() {
+        serve("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+
+        assertThrows(IOException::class.java) { runBlocking { source().fetch() } }
+    }
+
+    @Test
+    fun `a server that never answers does not hold the caller past its time`() = runBlocking {
+        serve(answer = null)
+        val start = System.nanoTime()
+
+        val answer = withContext(Dispatchers.Default) { withTimeoutOrNull(300) { source().fetch() } }
+
+        assertNull(answer)
+        val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
+        assertFalse(waitedMs > 5_000, "waited $waitedMs ms")
+    }
+}
