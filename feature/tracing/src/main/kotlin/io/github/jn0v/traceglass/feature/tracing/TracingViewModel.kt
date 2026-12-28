@@ -148,8 +148,25 @@ class TracingViewModel(
 
     fun onImageSelected(uri: Uri?) {
         uri ?: return
-        _uiState.update { it.copy(overlayImageUri = uri) }
+        _uiState.update { it.copy(overlayImageUri = uri, showImageUnreadableMessage = false) }
         viewModelScope.launch { saveSession() }
+    }
+
+    /**
+     * The screen calls this when a picked picture could not be read (its copy gave nothing).
+     * The picture shown stays, so the session keeps saving it; a short message says the new
+     * one could not be read, until it is shown or a good picture is chosen. Each call counts
+     * one more pick in [TracingUiState.imageUnreadablePicks], so a second bad pick shows the
+     * message again even when the field went true, false and true while the screen was away.
+     */
+    fun onImageUnreadable() {
+        _uiState.update {
+            it.copy(showImageUnreadableMessage = true, imageUnreadablePicks = it.imageUnreadablePicks + 1)
+        }
+    }
+
+    fun onImageUnreadableMessageShown() {
+        _uiState.update { it.copy(showImageUnreadableMessage = false) }
     }
 
     fun onOpacityChanged(opacity: Float) {
