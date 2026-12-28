@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun DetectingOverlay(
     elapsedSeconds: Int,
+    markersInView: Int,
     showGuidance: Boolean
 ) {
     Box(
@@ -55,6 +56,12 @@ internal fun DetectingOverlay(
                 text = stringResource(R.string.walkthrough_searching, elapsedSeconds),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White.copy(alpha = 0.7f)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.walkthrough_markers_in_view, markersInView),
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White
             )
             AnimatedVisibility(
                 visible = showGuidance,

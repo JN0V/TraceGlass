@@ -50,6 +50,7 @@ fun WalkthroughScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val markersFound by walkthroughAnalyzer.markersFound.collectAsStateWithLifecycle()
+    val markersInView by walkthroughAnalyzer.markersInView.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -89,6 +90,10 @@ fun WalkthroughScreen(
         if (markersFound && uiState.step == WalkthroughStep.DETECTING_MARKERS) {
             viewModel.onMarkersDetected()
         }
+    }
+
+    LaunchedEffect(markersInView) {
+        viewModel.onMarkersInView(markersInView)
     }
 
     // Auto-launch photo picker when step transitions to PICK_IMAGE
@@ -160,6 +165,7 @@ fun WalkthroughScreen(
                 WalkthroughStep.DETECTING_MARKERS -> {
                     DetectingOverlay(
                         elapsedSeconds = uiState.elapsedSeconds,
+                        markersInView = uiState.markersInView,
                         showGuidance = uiState.showGuidance
                     )
                 }

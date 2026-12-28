@@ -12,6 +12,8 @@ data class WalkthroughUiState(
     val step: WalkthroughStep = WalkthroughStep.DETECTING_MARKERS,
     val elapsedSeconds: Int = 0,
     val markersDetected: Boolean = false,
+    /** How many of the sheet's four markers the camera sees, shown while searching. */
+    val markersInView: Int = 0,
     val showGuidance: Boolean = false,
     val imageUri: String? = null
 ) {
