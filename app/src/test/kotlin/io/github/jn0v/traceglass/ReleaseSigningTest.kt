@@ -94,16 +94,26 @@ class ReleaseSigningTest {
         assertTrue(!publish.contains("actions/checkout"), "the job publish must not check the project out")
         assertTrue(!publish.contains("gradlew"), "the job publish must not run the project's build")
         listOf(
-            "ANDROID_KEYSTORE_B64: \${{ secrets.ANDROID_KEYSTORE_B64 }}",
-            "ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}",
-            "ANDROID_KEY_ALIAS: \${{ vars.ANDROID_KEY_ALIAS }}",
+            "TRACEGLASS_KEYSTORE_B64: \${{ secrets.TRACEGLASS_KEYSTORE_B64 }}",
+            "TRACEGLASS_KEYSTORE_PASSWORD: \${{ secrets.TRACEGLASS_KEYSTORE_PASSWORD }}",
+            "TRACEGLASS_KEY_ALIAS: \${{ secrets.TRACEGLASS_KEY_ALIAS }}",
+            "TRACEGLASS_KEY_PASSWORD: \${{ secrets.TRACEGLASS_KEY_PASSWORD }}",
             "ANDROID_CERT_SHA256: \${{ vars.ANDROID_CERT_SHA256 }}"
         ).forEach { assertTrue(publish.contains(it), "the job publish must read $it") }
         assertTrue(
             publish.contains(
-                "for name in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_CERT_SHA256;"
+                "for name in TRACEGLASS_KEYSTORE_B64 TRACEGLASS_KEYSTORE_PASSWORD " +
+                    "TRACEGLASS_KEY_ALIAS TRACEGLASS_KEY_PASSWORD;"
             ),
-            "a missing secret or variable must stop the release"
+            "a missing secret must stop the release"
+        )
+        assertTrue(
+            publish.contains("[ -n \"\$ANDROID_CERT_SHA256\" ] ||"),
+            "a certificate nobody has checked yet must stop the release"
+        )
+        assertTrue(
+            publish.contains("[ \"\$cert\" = \"\$ANDROID_CERT_SHA256\" ] ||"),
+            "another certificate must stop the release"
         )
     }
 

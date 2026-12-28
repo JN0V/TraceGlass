@@ -120,29 +120,33 @@ jobs:
           name: unsigned
       - name: Sign, with the expected key only
         env:
-          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          TRACEGLASS_KEYSTORE_B64: ${{ secrets.TRACEGLASS_KEYSTORE_B64 }}
+          TRACEGLASS_KEYSTORE_PASSWORD: ${{ secrets.TRACEGLASS_KEYSTORE_PASSWORD }}
+          TRACEGLASS_KEY_ALIAS: ${{ secrets.TRACEGLASS_KEY_ALIAS }}
+          TRACEGLASS_KEY_PASSWORD: ${{ secrets.TRACEGLASS_KEY_PASSWORD }}
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
           missing=
-          for name in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_CERT_SHA256; do
+          for name in TRACEGLASS_KEYSTORE_B64 TRACEGLASS_KEYSTORE_PASSWORD TRACEGLASS_KEY_ALIAS TRACEGLASS_KEY_PASSWORD; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
-          [ -z "$missing" ] || { echo "::error::nothing is published: the environment release lacks$missing"; exit 1; }
+          [ -z "$missing" ] || { echo "::error::nothing is published: secret missing:$missing"; exit 1; }
           tools="$ANDROID_HOME/build-tools/36.0.0"
           key="$RUNNER_TEMP/release.jks"
           trap 'rm -f "$key"' EXIT
-          (umask 077; printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$key")
+          (umask 077; printf '%s' "$TRACEGLASS_KEYSTORE_B64" | base64 -d > "$key")
           # The native libraries on 16 KB pages, as phones with Android 15 and later may ask.
           "$tools/zipalign" -P 16 4 app-release-unsigned.apk TraceGlass.apk
-          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD TraceGlass.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$TRACEGLASS_KEY_ALIAS" \
+            --ks-pass env:TRACEGLASS_KEYSTORE_PASSWORD --key-pass env:TRACEGLASS_KEY_PASSWORD TraceGlass.apk
           "$tools/zipalign" -c -P 16 4 TraceGlass.apk
           "$tools/apksigner" verify --print-certs TraceGlass.apk > certs.txt
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          [ -n "$ANDROID_CERT_SHA256" ] ||
+            { echo "::error::nothing is published: the certificate's SHA-256 is $cert. Check that it is your key's, then set the variable ANDROID_CERT_SHA256 of the environment release to it, and run this workflow again by hand, on main"; exit 1; }
           # Another key would make every phone refuse the update.
-          grep -qxF "Signer #1 certificate SHA-256 digest: $ANDROID_CERT_SHA256" certs.txt ||
-            { echo "::error::signed with an unexpected certificate"; cat certs.txt; exit 1; }
+          [ "$cert" = "$ANDROID_CERT_SHA256" ] ||
+            { echo "::error::nothing is published: signed with an unexpected certificate, $cert"; cat certs.txt; exit 1; }
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

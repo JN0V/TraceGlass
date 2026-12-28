@@ -171,17 +171,19 @@ Nobody pushes a tag: each push to `main` that changes the app publishes a [relea
 - **Job `build`**: runs the unit tests and builds the APK, unsigned. It reads no secret and no cache.
 - **Job `publish`**: signs the APK, checks its certificate and publishes it. It runs nothing of the project.
 
-The key is in the GitHub environment `release`, open to the branch `main` only. When one of these is missing, the run fails and publishes nothing:
+The job `publish` runs in the GitHub environment `release`, open to the branch `main` only. It reads:
 
 | Name | Kind | Value |
 |------|------|-------|
-| `ANDROID_KEYSTORE_B64` | Secret | The keystore: `base64 -w0 release.jks` |
-| `ANDROID_KEYSTORE_PASSWORD` | Secret | The password of the keystore, and of the key |
-| `ANDROID_KEY_ALIAS` | Variable | The key's name in the keystore |
-| `ANDROID_CERT_SHA256` | Variable | The certificate's SHA-256: 64 lower-case hex digits, no colons |
+| `TRACEGLASS_KEYSTORE_B64` | Repository secret | The keystore, in base64 |
+| `TRACEGLASS_KEYSTORE_PASSWORD` | Repository secret | The keystore's password |
+| `TRACEGLASS_KEY_ALIAS` | Repository secret | The key's name in the keystore |
+| `TRACEGLASS_KEY_PASSWORD` | Repository secret | The key's password |
+| `ANDROID_CERT_SHA256` | Variable of the environment | The certificate's SHA-256: 64 lower-case hex digits, no colons |
+
+When a secret is missing, the run fails and publishes nothing. When `ANDROID_CERT_SHA256` is empty or is another certificate's, the run also publishes nothing, and its error gives the SHA-256 of the certificate it signed with. To set the variable the first time, take that value, check it against your keystore, then run the workflow by hand:
 
 ```bash
-# ANDROID_CERT_SHA256, from the keystore
 keytool -exportcert -keystore release.jks -alias <alias> | sha256sum
 ```
 
