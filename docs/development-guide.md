@@ -190,6 +190,8 @@ keytool -exportcert -keystore release.jks -alias <alias> | sha256sum   # its cer
 
 Keep a copy of the keystore: a phone refuses an update signed with another key.
 
+Never delete a published release nor its tag: the next version is counted from the last release. To withdraw a bad one, publish a newer one.
+
 To build the release APK yourself (minified, shrunk, unsigned, for phones only):
 
 ```bash
