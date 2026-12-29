@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+apply(from = rootProject.file("gradle/robolectric.gradle.kts"))
+
 // The release version comes from the pushed tag (TRACEGLASS_VERSION_NAME, e.g. "1.2.3"
 // from tag v1.2.3): versionCode = major * 10000 + minor * 100 + patch, so it only goes up.
 val taggedVersionName: String? = System.getenv("TRACEGLASS_VERSION_NAME")?.takeIf { it.isNotBlank() }
@@ -73,6 +75,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
 }
