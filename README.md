@@ -6,7 +6,7 @@
 
 A free, open-source Android app that overlays a semi-transparent reference image on the live camera feed, enabling users to trace drawings on paper in augmented reality.
 
-**100% offline. No ads. No trackers. No accounts. F-Droid exclusive.**
+**100% offline. No ads. No trackers. No accounts.**
 
 ## Features
 
@@ -26,7 +26,17 @@ A free, open-source Android app that overlays a semi-transparent reference image
 
 ## Install
 
-No Android tooling needed: every push to `main` publishes a debug APK.
+On a phone with Android 12 or later:
+
+1. Download [TraceGlass.apk](https://github.com/JN0V/TraceGlass/releases/latest/download/TraceGlass.apk), the latest [release](https://github.com/JN0V/TraceGlass/releases).
+2. Open the downloaded file. The first time, Android asks to allow your browser to install apps: allow it.
+3. Tap **Install**.
+
+A newer version installs the same way, over the old one: your settings stay.
+
+### Latest debug build
+
+No Android tooling needed either: every push to `main` also publishes a debug APK, the code as it is on `main`, ahead of the latest release.
 
 1. Open the [Actions tab](https://github.com/JN0V/TraceGlass/actions/workflows/ci.yml), pick the latest passing run on `main`.
 2. Download the `traceglass-debug-apk` artifact (kept 7 days) and unzip it to get `app-debug.apk`.
@@ -44,7 +54,7 @@ No Android tooling needed: every push to `main` publishes a debug APK.
 # Run lint
 ./gradlew lint
 
-# Install on connected device
+# Install the debug build on a connected device
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 

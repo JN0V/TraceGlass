@@ -4,17 +4,17 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
-// The release version comes from the pushed tag (TRACEGLASS_VERSION_NAME, e.g. "1.2.3"
-// from tag v1.2.3): versionCode = major * 10000 + minor * 100 + patch, so it only goes up.
-val taggedVersionName: String? = System.getenv("TRACEGLASS_VERSION_NAME")?.takeIf { it.isNotBlank() }
-val releaseVersionName: String = taggedVersionName ?: "0.1.0-dev"
+// The release version comes from release.yml (TRACEGLASS_VERSION_NAME, e.g. "1.2.3", one
+// patch above the last release): versionCode = major * 10000 + minor * 100 + patch, so it only goes up.
+val givenVersionName: String? = System.getenv("TRACEGLASS_VERSION_NAME")?.takeIf { it.isNotBlank() }
+val releaseVersionName: String = givenVersionName ?: "0.1.0-dev"
 val releaseVersionCode: Int = run {
     val parts = releaseVersionName.substringBefore('-').split('.').map { it.toIntOrNull() }
     if (parts.size == 3 && parts.all { it != null && it in 0..99 }) {
         parts[0]!! * 10000 + parts[1]!! * 100 + parts[2]!!
-    } else if (taggedVersionName != null) {
+    } else if (givenVersionName != null) {
         throw GradleException(
-            "TRACEGLASS_VERSION_NAME '$taggedVersionName' is not major.minor.patch with each part 0..99; " +
+            "TRACEGLASS_VERSION_NAME '$givenVersionName' is not major.minor.patch with each part 0..99; " +
                 "refusing to build a release whose versionCode would not go up."
         )
     } else {
@@ -22,14 +22,10 @@ val releaseVersionCode: Int = run {
     }
 }
 
-val keystoreFile: String? = System.getenv("TRACEGLASS_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
-val keystorePassword: String? = System.getenv("TRACEGLASS_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
-val keyAlias: String? = System.getenv("TRACEGLASS_KEY_ALIAS")?.takeIf { it.isNotBlank() }
-val keyPassword: String? = System.getenv("TRACEGLASS_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
-val hasReleaseKey = keystoreFile != null && keystorePassword != null && keyAlias != null && keyPassword != null
-
 android {
     namespace = "io.github.jn0v.traceglass"
+    // The NDK whose strip tool takes the debug symbols out of the native libraries.
+    ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
         applicationId = "io.github.jn0v.traceglass"
@@ -39,17 +35,6 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.generatedDensities?.clear()
-    }
-
-    signingConfigs {
-        if (hasReleaseKey) {
-            create("release") {
-                storeFile = file(keystoreFile!!)
-                storePassword = keystorePassword
-                keyAlias = this@Build_gradle.keyAlias
-                keyPassword = this@Build_gradle.keyPassword
-            }
-        }
     }
 
     buildTypes {
@@ -63,10 +48,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Never falls back to the debug key: without the project key the APK stays unsigned.
-            if (hasReleaseKey) {
-                signingConfig = signingConfigs.getByName("release")
+            // Phones only: x86_64 serves the emulator, which runs the debug build.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
+            // No signingConfig: Gradle never holds the key. The APK comes out unsigned, and
+            // release.yml signs it in a job of its own.
         }
     }
 
@@ -75,36 +62,6 @@ android {
         buildConfig = true
     }
 
-}
-
-// No secrets, no APK: `verifyReleaseSigning` fails, naming each variable that is missing, and
-// every release artifact task of a tag build (TRACEGLASS_VERSION_NAME set) depends on it, so an
-// unsigned APK is never produced. Debug builds, unit tests and the plain CI build stay unaffected.
-val verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
-    group = "verification"
-    description = "Fails unless the four TRACEGLASS_* release signing variables are set."
-    val vars = listOf(
-        "TRACEGLASS_KEYSTORE_FILE" to keystoreFile,
-        "TRACEGLASS_KEYSTORE_PASSWORD" to keystorePassword,
-        "TRACEGLASS_KEY_ALIAS" to keyAlias,
-        "TRACEGLASS_KEY_PASSWORD" to keyPassword
-    )
-    doLast {
-        val missing = vars.filter { it.second == null }.map { it.first }
-        if (missing.isNotEmpty()) {
-            throw GradleException(
-                "Release signing secret missing: ${missing.joinToString()}. Refusing to build an unsigned release APK."
-            )
-        }
-    }
-}
-
-if (taggedVersionName != null) {
-    tasks.configureEach {
-        if (Regex("^(assemble|bundle|package)Release$").matches(name)) {
-            dependsOn(verifyReleaseSigning)
-        }
-    }
 }
 
 // MinSdkDocsTest and ReleaseSigningTest read these files of the repository at run time.
@@ -116,6 +73,7 @@ tasks.withType<Test>().configureEach {
         rootProject.file("docs/index.md"),
         rootProject.file("docs/project-overview.md"),
         rootProject.file("build.gradle.kts"),
+        rootProject.file(".github/workflows/release.yml"),
         file("build.gradle.kts")
     )
         .withPropertyName("repositoryFilesReadByTests")

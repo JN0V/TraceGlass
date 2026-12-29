@@ -1,191 +1,158 @@
+# Publishes the Android app: a push to main that changes the app is built,
+# signed and released as TraceGlass.apk, one patch version above the last
+# release. With no release yet, the first one is v1.0.0.
 name: Release
-
-# A `v*` tag (v1.2.3) builds the release APK, signs it with the project key and
-# publishes a GitHub Release holding it. A manual run (workflow_dispatch) is a
-# dry run: it builds, signs and verifies, keeps the APK as a run artifact, and
-# publishes nothing.
-
-env:
-  OPENCV_VERSION: '4.10.0'
 
 on:
   push:
-    tags: [ 'v*' ]
+    branches: [main]
+    # What the phone gets, and nothing else. This file is not in the list: a
+    # new OPENCV_VERSION goes out with the next change, or by hand.
+    paths:
+      - app/**
+      - core/**
+      - feature/**
+      - "!**/src/test*/**"
+      - "!**/src/androidTest*/**"
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle.properties
+      - gradle/**
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to build, major.minor.patch (dry run, nothing is published)'
-        required: true
-        default: '0.0.1'
 
 permissions:
   contents: read
 
+# One at a time: each run numbers itself after the last release. Of the runs
+# that wait, GitHub keeps the newest only, which holds the others' changes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: android-release
   cancel-in-progress: false
 
 jobs:
+  # Runs the project's code and its packages: no secret here. No cache either:
+  # jobs that run the code of other branches can write the repository's caches.
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.version.outputs.version }}
-      apk: ${{ steps.verify.outputs.apk }}
-
     steps:
-      - name: Check signing secrets
-        env:
-          TRACEGLASS_KEYSTORE_B64: ${{ secrets.TRACEGLASS_KEYSTORE_B64 }}
-          TRACEGLASS_KEYSTORE_PASSWORD: ${{ secrets.TRACEGLASS_KEYSTORE_PASSWORD }}
-          TRACEGLASS_KEY_ALIAS: ${{ secrets.TRACEGLASS_KEY_ALIAS }}
-          TRACEGLASS_KEY_PASSWORD: ${{ secrets.TRACEGLASS_KEY_PASSWORD }}
-        run: |
-          missing=""
-          for name in TRACEGLASS_KEYSTORE_B64 TRACEGLASS_KEYSTORE_PASSWORD TRACEGLASS_KEY_ALIAS TRACEGLASS_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then missing="$missing $name"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Release signing secret missing:$missing. No APK is built nor published."
-            exit 1
-          fi
-
-      - name: Read the version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The next version
         id: version
         env:
-          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            version="${GITHUB_REF_NAME#v}"
+          # A list, empty before the first release: a failed ask is not "no release".
+          releases=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" -q length)
+          if [ "$releases" = 0 ]; then
+            major=1 minor=0 patch=0
           else
-            version="$INPUT_VERSION"
+            last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name)
+            [[ "$last" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::the last release, $last, is not vX.Y.Z"; exit 1; }
+            major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=$((BASH_REMATCH[3] + 1))
+            if [ "$patch" -gt 99 ]; then minor=$((minor + 1)) patch=0; fi
+            [ "$minor" -le 99 ] || { echo "::error::minor $minor does not fit the version code"; exit 1; }
+            # Running an old run again must not publish old code as a new version.
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$last...$GITHUB_SHA" -q .status)
+            [ "$status" = ahead ] || { echo "::error::this commit is not ahead of $last ($status)"; exit 1; }
           fi
-          if ! [[ "$version" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
-            echo "::error::Version '$version' is not major.minor.patch, each part 0..99 (tag v1.2.3)."
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Validate Gradle Wrapper
-        uses: gradle/actions/wrapper-validation@v4
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+          echo "version=$major.$minor.$patch" >> "$GITHUB_OUTPUT"
+          echo "code=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
-          packages: 'platforms;android-36 build-tools;34.0.0 ndk;27.2.12479018 cmake;3.31.5'
-
-      - name: Cache Gradle packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/libs.versions.toml', '**/gradle-wrapper.properties') }}
-          restore-keys: gradle-${{ runner.os }}-
-
-      - name: Cache OpenCV SDK
-        id: cache-opencv
-        uses: actions/cache@v4
-        with:
-          path: sdk/OpenCV-android-sdk
-          key: opencv-${{ env.OPENCV_VERSION }}-android-sdk
-
-      - name: Download OpenCV Android SDK
-        if: steps.cache-opencv.outputs.cache-hit != 'true'
+          packages: platforms;android-36 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.31.5
+      - name: The OpenCV SDK, checked by its SHA-256
         env:
-          OPENCV_SHA256: '464d55abe64b53af3aeb73197cf4620535abd909916d06e6a8b7c32712013966'
+          OPENCV_VERSION: 4.10.0
+          OPENCV_SHA256: 464d55abe64b53af3aeb73197cf4620535abd909916d06e6a8b7c32712013966
         run: |
+          zip="$RUNNER_TEMP/opencv-sdk.zip"
+          curl -fsSL --retry 3 -o "$zip" \
+            "https://github.com/opencv/opencv/releases/download/$OPENCV_VERSION/opencv-$OPENCV_VERSION-android-sdk.zip"
+          echo "$OPENCV_SHA256  $zip" | sha256sum -c -
           mkdir -p sdk
-          curl -sL "https://github.com/opencv/opencv/releases/download/${OPENCV_VERSION}/opencv-${OPENCV_VERSION}-android-sdk.zip" -o "$RUNNER_TEMP/opencv-sdk.zip"
-          echo "${OPENCV_SHA256}  $RUNNER_TEMP/opencv-sdk.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/opencv-sdk.zip" -d sdk/
-          rm "$RUNNER_TEMP/opencv-sdk.zip"
-
-      - name: Decode the keystore
-        env:
-          TRACEGLASS_KEYSTORE_B64: ${{ secrets.TRACEGLASS_KEYSTORE_B64 }}
-        run: |
-          umask 077
-          printf '%s' "$TRACEGLASS_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/traceglass-release.jks"
-          echo "TRACEGLASS_KEYSTORE_FILE=$RUNNER_TEMP/traceglass-release.jks" >> "$GITHUB_ENV"
-
-      - name: Build release
+          unzip -q "$zip" -d sdk
+          rm "$zip"
+      - name: The tests, and the APK, not signed yet
         env:
           TRACEGLASS_VERSION_NAME: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='io.github.jn0v.traceglass' versionCode='$CODE' versionName='$TRACEGLASS_VERSION_NAME' " badging.txt ||
+            { echo "::error::the APK does not say version $TRACEGLASS_VERSION_NAME ($CODE)"; head -n 1 badging.txt; exit 1; }
+          # Every library, then the app's own: for both kinds of phones, and no other.
+          for libs in 'lib/*' 'lib/*/libtraceglass_cv.so'; do
+            abis=$(unzip -Z1 "$apk" "$libs" | cut -d/ -f2 | sort -u | xargs)
+            [ "$abis" = "arm64-v8a armeabi-v7a" ] ||
+              { echo "::error::the APK holds $libs for '$abis', not for arm64-v8a and armeabi-v7a alone"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 5
+
+  # Holds the key: no checkout, and nothing of the project is run.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+      - name: Sign, with the expected key only
+        env:
+          TRACEGLASS_KEYSTORE_B64: ${{ secrets.TRACEGLASS_KEYSTORE_B64 }}
           TRACEGLASS_KEYSTORE_PASSWORD: ${{ secrets.TRACEGLASS_KEYSTORE_PASSWORD }}
           TRACEGLASS_KEY_ALIAS: ${{ secrets.TRACEGLASS_KEY_ALIAS }}
           TRACEGLASS_KEY_PASSWORD: ${{ secrets.TRACEGLASS_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-
-      - name: Verify the signature and the version
-        id: verify
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          built=app/build/outputs/apk/release/app-release.apk
-          if [ ! -f "$built" ]; then
-            echo "::error::No signed release APK at $built; nothing is published."
-            ls -l app/build/outputs/apk/release/ || true
-            exit 1
-          fi
-          tools="$ANDROID_HOME/build-tools/34.0.0"
-          "$tools/apksigner" verify --verbose --print-certs "$built"
-          badging="$("$tools/aapt" dump badging "$built" | head -n 1)"
-          echo "$badging"
-          if ! grep -q "versionName='$VERSION'" <<< "$badging"; then
-            echo "::error::The APK's versionName does not match $VERSION."
-            exit 1
-          fi
-          apk="traceglass-$VERSION.apk"
-          mkdir -p dist
-          cp "$built" "dist/$apk"
-          echo "apk=$apk" >> "$GITHUB_OUTPUT"
-
-      - name: Keep the APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: traceglass-release-apk
-          path: dist/${{ steps.verify.outputs.apk }}
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Delete the keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/traceglass-release.jks"
-
-  release:
-    needs: build
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-
-    steps:
-      - name: Fetch the APK
-        uses: actions/download-artifact@v4
-        with:
-          name: traceglass-release-apk
-          path: dist
-
-      - name: Publish the GitHub Release
+          missing=
+          for name in TRACEGLASS_KEYSTORE_B64 TRACEGLASS_KEYSTORE_PASSWORD TRACEGLASS_KEY_ALIAS TRACEGLASS_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || { echo "::error::nothing is published: secret missing:$missing"; exit 1; }
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          key="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s' "$TRACEGLASS_KEYSTORE_B64" | base64 -d > "$key")
+          # The native libraries on 16 KB pages, as phones with Android 15 and later may ask.
+          "$tools/zipalign" -P 16 4 app-release-unsigned.apk TraceGlass.apk
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$TRACEGLASS_KEY_ALIAS" \
+            --ks-pass env:TRACEGLASS_KEYSTORE_PASSWORD --key-pass env:TRACEGLASS_KEY_PASSWORD TraceGlass.apk
+          "$tools/zipalign" -c -P 16 4 TraceGlass.apk
+          "$tools/apksigner" verify --print-certs TraceGlass.apk > certs.txt
+          cert=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          [ -n "$ANDROID_CERT_SHA256" ] ||
+            { echo "::error::nothing is published: the certificate's SHA-256 is $cert, and the keystore file's starts with $(sha256sum "$key" | cut -c1-16). Check that they are your keystore's, then set the variable ANDROID_CERT_SHA256 of the environment release to it, and run this workflow again by hand, on main"; exit 1; }
+          # Another key would make every phone refuse the update.
+          [ "$cert" = "$ANDROID_CERT_SHA256" ] ||
+            { echo "::error::nothing is published: signed with an unexpected certificate, $cert"; cat certs.txt; exit 1; }
+      - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          APK: ${{ needs.build.outputs.apk }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/$APK" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --verify-tag \
-            --generate-notes
+          gh release create "v$VERSION" TraceGlass.apk --target "$GITHUB_SHA" \
+            --title "v$VERSION" --generate-notes --latest ||
+            { echo "::error::not released: if a workflow file changed on main since this commit, GitHub refuses it: run this workflow again by hand, on main"; exit 1; }

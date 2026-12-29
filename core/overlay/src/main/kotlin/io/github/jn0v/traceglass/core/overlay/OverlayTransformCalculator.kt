@@ -11,7 +11,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Computes overlay transform from detected ArUco markers.
+ * Computes overlay transform from detected ArUco markers, or hand-drawn marks
+ * ([MarkerResult.squareMarkers] false).
  *
  * Once all 4 markers (IDs 0-3) have been seen at least once, the calculator
  * always returns [paperCornersFrame] — never falls back to affine.
@@ -70,12 +71,12 @@ class OverlayTransformCalculator(
 
         // If reference is established, always use paper corners path
         if (referenceCorners != null) {
-            return computeWithPaperCorners(markerById, cornerIds, frameWidth, frameHeight)
+            return computeWithPaperCorners(markerById, cornerIds, frameWidth, frameHeight, result.squareMarkers)
         }
 
         // First time seeing all 4 → initialize reference
         if (cornerIds.size == 4) {
-            return computeWithPaperCorners(markerById, cornerIds, frameWidth, frameHeight)
+            return computeWithPaperCorners(markerById, cornerIds, frameWidth, frameHeight, result.squareMarkers)
         }
 
         // No reference yet, <4 markers → affine fallback
@@ -86,9 +87,10 @@ class OverlayTransformCalculator(
         markerById: Map<Int, DetectedMarker>,
         cornerIds: Set<Int>,
         frameWidth: Float,
-        frameHeight: Float
+        frameHeight: Float,
+        squareMarkers: Boolean
     ): OverlayTransform {
-        val detected = extractOuterCorners(markerById)
+        val detected = extractOuterCorners(markerById, squareMarkers)
 
         // Initialize reference on first 4-marker detection
         if (referenceCorners == null) {
@@ -124,7 +126,7 @@ class OverlayTransformCalculator(
 
         // Paper aspect ratio from the markers' own sides, on every 4-marker frame
         if (cornerIds.size == 4) {
-            updatePaperAspectRatio(markerById, frameWidth, frameHeight)
+            updatePaperAspectRatio(markerById, frameWidth, frameHeight, squareMarkers)
         }
 
         // Auto-estimate focal length when reference is rectangular and all 4 visible
@@ -207,15 +209,24 @@ class OverlayTransformCalculator(
      * - the sheet's four outer corners, hundreds of pixels apart, seen by a pinhole
      *   camera with square pixels and its principal point at the frame's centre.
      *
+     * Marks that are not printed squares ([MarkerResult.squareMarkers] false, the
+     * hand-drawn shapes) have no sides to measure: only their places are used,
+     * see [placesAspectRatioOfFrame].
+     *
      * Frame n weighs 1/n, n capped at [PAPER_AR_MAX_SAMPLES]. A frame where a
      * marker lacks four corners, or a marker side is under 1 px, is skipped.
      */
     private fun updatePaperAspectRatio(
         markerById: Map<Int, DetectedMarker>,
         frameWidth: Float,
-        frameHeight: Float
+        frameHeight: Float,
+        squareMarkers: Boolean
     ) {
-        val ratio = paperAspectRatioOfFrame(markerById, frameWidth, frameHeight) ?: return
+        val ratio = if (squareMarkers) {
+            paperAspectRatioOfFrame(markerById, frameWidth, frameHeight)
+        } else {
+            placesAspectRatioOfFrame(extractOuterCorners(markerById, squareMarkers = false), frameWidth, frameHeight)
+        } ?: return
         if (paperARSamples < PAPER_AR_MAX_SAMPLES) paperARSamples++
         paperARMean += (ratio - paperARMean) / paperARSamples
     }
@@ -280,6 +291,59 @@ class OverlayTransformCalculator(
             }
         }
         if (!bestRatio.isFinite() || bestRatio <= 0.0) return markerRatio
+        return bestRatio.toFloat()
+    }
+
+    /**
+     * The sheet's width / height on one 4-mark frame from the marks' places alone
+     * ([places], ids 0..3, see [extractOuterCorners]), or null to skip the frame:
+     * for marks of any shape, whose outline says nothing of the sheet's lean.
+     *
+     * As in [paperAspectRatioOfFrame], v1, v2 are the sheet's directions for a
+     * focal length f, and the f kept is the one where they are closest to
+     * orthogonal and closest to the usual phone camera's, [FOCAL_PRIOR] times the
+     * frame's larger side, each weighed by its own error. Marks drawn by hand sit
+     * a few millimetres off a true rectangle, so orthogonality is weighed loosely
+     * ([PLACES_ORTHOGONALITY_ERROR]): leaning about one of the sheet's edges, it
+     * holds for every f and the guess decides. Phone flat, the ratio is the same
+     * whatever f.
+     */
+    private fun placesAspectRatioOfFrame(
+        places: Map<Int, Pair<Float, Float>>,
+        frameWidth: Float,
+        frameHeight: Float
+    ): Float? {
+        if (frameWidth <= 0f || frameHeight <= 0f) return null
+        val outer = (0..3).map { id ->
+            val c = places[id] ?: return null
+            Pair(c.first.toDouble(), c.second.toDouble())
+        }
+        val h = unitSquareToQuad(outer) ?: return null
+        val cx = frameWidth / 2.0
+        val cy = frameHeight / 2.0
+        val x1 = h[0] - cx * h[6]; val y1 = h[3] - cy * h[6]; val z1 = h[6]
+        val x2 = h[1] - cx * h[7]; val y2 = h[4] - cy * h[7]; val z2 = h[7]
+
+        val size = maxOf(frameWidth, frameHeight).toDouble()
+        val logPrior = ln(size * FOCAL_PRIOR)
+        var best = Double.MAX_VALUE
+        var bestRatio = Double.NaN
+        for (i in 0 until FOCAL_STEPS) {
+            val f = size * FOCAL_MIN * (FOCAL_MAX / FOCAL_MIN).pow(i / (FOCAL_STEPS - 1.0))
+            val f2 = f * f
+            val n1 = x1 * x1 + y1 * y1 + z1 * z1 * f2
+            val n2 = x2 * x2 + y2 * y2 + z2 * z2 * f2
+            val dot = x1 * x2 + y1 * y2 + z1 * z2 * f2
+            if (n1 < 1e-12 || n2 < 1e-12 || !n1.isFinite() || !n2.isFinite()) continue
+            val eCos = dot / sqrt(n1 * n2) / PLACES_ORTHOGONALITY_ERROR
+            val eFocal = (ln(f) - logPrior) / FOCAL_PRIOR_ERROR
+            val cost = eCos * eCos + eFocal * eFocal
+            if (cost < best) {
+                best = cost
+                bestRatio = sqrt(n1 / n2)
+            }
+        }
+        if (!bestRatio.isFinite() || bestRatio <= 0.0) return null
         return bestRatio.toFloat()
     }
 
@@ -658,14 +722,21 @@ class OverlayTransformCalculator(
      * ArUco returns corners in the same order, so `marker.corners[id]` is the
      * physical outer corner closest to the paper corner where the marker sits.
      *
+     * Marks of any shape ([squareMarkers] false) have no such corner: their
+     * extreme points slide along a disc's rim or a diamond's edge as the phone
+     * leans. Their centre, the same point of the sheet from any side, is used.
+     *
      * The `corners.size < 4` guard ensures the index is always in bounds.
      */
-    private fun extractOuterCorners(markerById: Map<Int, DetectedMarker>): Map<Int, Pair<Float, Float>> {
+    private fun extractOuterCorners(
+        markerById: Map<Int, DetectedMarker>,
+        squareMarkers: Boolean = true
+    ): Map<Int, Pair<Float, Float>> {
         val corners = mutableMapOf<Int, Pair<Float, Float>>()
         for (id in 0..3) {
             val marker = markerById[id] ?: continue
             if (marker.corners.size < 4) continue
-            corners[id] = marker.corners[id]
+            corners[id] = if (squareMarkers) marker.corners[id] else Pair(marker.centerX, marker.centerY)
         }
         return corners
     }
@@ -728,5 +799,18 @@ class OverlayTransformCalculator(
 
         /** Relative error of the marker-side measure, from whole-pixel corners of small markers. */
         const val MARKER_SIDE_ERROR = 0.03
+
+        /**
+         * A phone's main camera, about a 26 mm equivalent lens: its focal length
+         * times the frame's larger side, and the error of that guess in log.
+         */
+        const val FOCAL_PRIOR = 0.78
+        const val FOCAL_PRIOR_ERROR = 0.25
+
+        /**
+         * Error of the cosine between the sheet's two directions from the centres
+         * of marks drawn by hand, a few millimetres off a rectangle 20 cm across.
+         */
+        const val PLACES_ORTHOGONALITY_ERROR = 0.05
     }
 }

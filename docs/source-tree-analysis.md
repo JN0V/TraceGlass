@@ -44,7 +44,7 @@ TraceGlass/
 │   │   │   └── cpp/
 │   │   │       ├── CMakeLists.txt         # OpenCV linking, security flags, F-Droid repro
 │   │   │       └── marker_detector_jni.cpp # ArUco DICT_4X4_50, cached JNI refs
-│   │   │                                  # ABIs: arm64-v8a, armeabi-v7a, x86_64
+│   │   │                                  # ABIs: arm64-v8a, armeabi-v7a, x86_64 (debug only in the app)
 │   │   ├── src/test/kotlin/.../
 │   │   │   ├── MarkerDetectorTest.kt      # Data class tests
 │   │   │   └── FakeMarkerDetector.kt      # Test double with call counter
@@ -162,7 +162,8 @@ TraceGlass/
 │   └── implementation-artifacts/     # 37 story files + sprint-status.yaml
 │
 ├── .github/workflows/
-│   └── ci.yml                        # Build + test + lint on push/PR
+│   ├── ci.yml                        # Build + test + lint on push/PR
+│   └── release.yml                   # Signs and publishes the APK on each change of the app
 │
 ├── build.gradle.kts                  # Root: subprojects config, JUnit 5 platform
 ├── settings.gradle.kts               # Module includes, dependency resolution
