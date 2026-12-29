@@ -47,6 +47,8 @@ routing:
   # the tester; ready wakes the developer.
   events: {pre-push: [committer, documentalist], merge-request: [committer, documentalist, tester, reviewer],
     schedule: [documentalist, product-owner, reviewer], issue: [product-owner, reviewer, tester, developer]}
+  # The Sunday docs run keeps its cron only: timed in the loop too, it ran twice.
+  timed: {docs: off}
 
 # Normal: workline's own docs and records merge with no label once their
 # required checks pass; so does a reproduced bug's fix, with no finding
