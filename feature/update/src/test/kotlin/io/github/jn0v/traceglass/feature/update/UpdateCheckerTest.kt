@@ -123,12 +123,6 @@ class UpdateCheckerTest {
         }
 
         @Test
-        fun `an unreadable answer is silent and does not count`() = runTest {
-            source.answer = { "<html>Sign in to this network</html>" }
-            assertSilentAndNotCounted()
-        }
-
-        @Test
         fun `no answer within 30 seconds is silent and does not count`() = runTest {
             source.answersAfterMs = 31_000
             assertSilentAndNotCounted()
@@ -150,6 +144,31 @@ class UpdateCheckerTest {
 
             assertNull(checker().versionToOffer())
             assertEquals(lastGood, repository.current)
+        }
+    }
+
+    @Nested
+    inner class UnusableAnswer {
+        @Test
+        fun `an answer the app cannot use is silent, and counts for the day`() = runTest {
+            val refusal = ""
+            listOf(refusal, "<html>", "{}", release("nightly", "TraceGlass.apk")).forEach { text ->
+                val source = FakeLatestReleaseSource { text }
+                val checker = UpdateChecker(AppVersion(1, 9, 0), source, FakeUpdateRepository(), now = { clock })
+
+                repeat(3) { assertNull(checker.versionToOffer()) }
+                assertEquals(1, source.askCount, "asks for: ${text.take(40)}")
+            }
+        }
+
+        @Test
+        fun `the next day it asks again`() = runTest {
+            source.answer = { "" }
+            checker().versionToOffer()
+            clock += day
+            source.answer = { release("v1.10.0", "TraceGlass.apk") }
+
+            assertEquals(AppVersion(1, 10, 0), checker().versionToOffer())
         }
     }
 

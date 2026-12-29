@@ -72,8 +72,17 @@ class GitHubLatestReleaseSourceTest {
     }
 
     @Test
-    fun `a refusal is a failure`() {
-        serve("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+    fun `a refusal is an answer, with nothing to use in it`() {
+        listOf("404 Not Found", "403 Forbidden", "500 Internal Server Error").forEach { status ->
+            serve("HTTP/1.1 $status\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+
+            assertEquals("", runBlocking { source().fetch() }, status)
+        }
+    }
+
+    @Test
+    fun `no server is a failure`() {
+        server.close()
 
         assertThrows(IOException::class.java) { runBlocking { source().fetch() } }
     }

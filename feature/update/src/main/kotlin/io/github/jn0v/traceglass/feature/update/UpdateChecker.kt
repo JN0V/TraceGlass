@@ -8,9 +8,10 @@ import java.util.concurrent.TimeUnit
 /**
  * Says which newer version to offer, asking GitHub at most once a day.
  *
- * An ask that failed (no network, no answer in time, an unreadable answer) does not count for
- * the day. A time kept in the future, as after the phone's clock was set back, is ignored, so
- * that it can hold back neither the asks nor the offers.
+ * Any answer counts for the day, even one the app cannot use (a refusal, no release yet); only an
+ * ask that got none, with no network or not in time, is made again the next time. A time kept in
+ * the future, as after the phone's clock was set back, is ignored, so that it can hold back
+ * neither the asks nor the offers.
  *
  * @param installed the version of this build, null when it was not released: it then never asks.
  */
@@ -46,11 +47,10 @@ class UpdateChecker(
         orNull { repository.saveSnooze(now()) }
     }
 
-    /** The latest release's version, null when it holds no APK or when the ask failed. */
+    /** The latest release's version, null when there is none to offer or when nobody answered. */
     private suspend fun ask(at: Long): AppVersion? {
         val answer = withTimeoutOrNull(ASK_TIMEOUT_MS) { source.fetch() } ?: return null
-        val release = LatestRelease.read(answer) ?: return null
-        val offered = release.version.takeIf { release.hasApk }
+        val offered = LatestRelease.read(answer)?.takeIf { it.hasApk }?.version
         orNull { repository.saveCheck(at, offered?.toString()) }
         return offered
     }

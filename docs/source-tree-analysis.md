@@ -153,7 +153,7 @@ TraceGlass/
 │   │
 │   └── update/                       # Offer of a newer version
 │       ├── src/main/kotlin/.../
-│       │   ├── UpdateChecker.kt           # Once a day, failures not counted, "Later"
+│       │   ├── UpdateChecker.kt           # Once a day, "Later"
 │       │   ├── GitHubLatestReleaseSource.kt # The app's only network call
 │       │   ├── LatestRelease.kt           # Reads GitHub's answer
 │       │   ├── AppVersion.kt              # 1.10.0 is after 1.9.0

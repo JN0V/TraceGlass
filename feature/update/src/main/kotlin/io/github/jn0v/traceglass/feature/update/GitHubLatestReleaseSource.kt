@@ -3,7 +3,6 @@ package io.github.jn0v.traceglass.feature.update
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executor
@@ -35,9 +34,11 @@ class GitHubLatestReleaseSource(
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("User-Agent", "TraceGlass")
-            val status = connection.responseCode
-            if (status != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered $status")
-            connection.inputStream.bufferedReader().use { it.readText() }
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                ""
+            }
         } finally {
             connection.disconnect()
         }

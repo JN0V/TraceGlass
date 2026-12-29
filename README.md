@@ -31,7 +31,7 @@ Everything works without a network, and the app sends your pictures nowhere. It 
 
 - **What**: `https://api.github.com/repos/JN0V/TraceGlass/releases/latest`, the public page of the latest release.
 - **To whom**: GitHub, and no one else. The app trusts no other host.
-- **When**: when the app starts or comes back to the screen, at most once a day. An ask that failed (no network, no answer within 30 seconds) is made again the next time.
+- **When**: when the app starts or comes back to the screen, at most once a day. Any answer from GitHub counts for the day, even an error or one the app cannot use. Only an ask that got no answer (no network, or nothing complete within 30 seconds) is made again the next time.
 - **What GitHub learns**: your IP address, as any site you visit does, and that the request comes from TraceGlass. The app sends no identifier, no phone model, no version and nothing about your use.
 
 When that release is newer and holds `TraceGlass.apk`, a banner offers it:
