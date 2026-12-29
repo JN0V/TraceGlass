@@ -42,6 +42,16 @@ When that release is newer and holds `TraceGlass.apk`, a banner offers it:
 
 A debug build, or one made without a release version, never asks.
 
+## Install
+
+On a phone with Android 12 or later:
+
+1. Download [TraceGlass.apk](https://github.com/JN0V/TraceGlass/releases/latest/download/TraceGlass.apk), the latest [release](https://github.com/JN0V/TraceGlass/releases).
+2. Open the downloaded file. The first time, Android asks to allow your browser to install apps: allow it.
+3. Tap **Install**.
+
+A newer version installs the same way, over the old one: your settings stay.
+
 ## Build
 
 ```bash
@@ -54,7 +64,7 @@ A debug build, or one made without a release version, never asks.
 # Run lint
 ./gradlew lint
 
-# Install on connected device
+# Install the debug build on a connected device
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 

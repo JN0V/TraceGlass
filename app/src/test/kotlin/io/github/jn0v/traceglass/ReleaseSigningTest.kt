@@ -1,14 +1,15 @@
 package io.github.jn0v.traceglass
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * Checks the release pipeline's build side: the release signing and versioning in
- * `app/build.gradle.kts`. The workflow cannot run in a unit test, and it is CI
- * configuration outside what the change may write, so these tests read what the
- * build script says.
+ * Checks how a release is made: `app/build.gradle.kts` gives the APK its version and
+ * leaves it unsigned, `.github/workflows/release.yml` signs and publishes it, and the
+ * README links to it. The workflow cannot run in a unit test, so these tests read what
+ * the files say.
  */
 class ReleaseSigningTest {
 
@@ -20,111 +21,128 @@ class ReleaseSigningTest {
         return requireNotNull(dir) { "repository root not found from user.dir" }
     }
 
-    private fun appBuildScript(): String = File(repoRoot(), "app/build.gradle.kts").readText()
+    private fun read(path: String): String = File(repoRoot(), path).readText()
 
-    // Given a `v*` tag pushed,
-    // When the release workflow runs,
-    // Then a GitHub Release holds a release APK signed with the project key.
-    //
-    // The workflow file is CI configuration, outside what the change may write, so this
-    // test checks the part the change owns: the release build is signed with the project
-    // key, read from the environment the workflow provides.
-    @Test
-    fun `a tag makes a release`() {
-        val script = appBuildScript()
-        assertTrue(script.contains("signingConfigs"), "app/build.gradle.kts must define a signingConfig")
-        assertTrue(
-            Regex("""signingConfig\s*=\s*signingConfigs""").containsMatchIn(script),
-            "the release build type must use the signing config"
-        )
-        listOf(
-            "TRACEGLASS_KEYSTORE_PASSWORD",
-            "TRACEGLASS_KEY_ALIAS",
-            "TRACEGLASS_KEY_PASSWORD"
-        ).forEach { name ->
-            assertTrue(script.contains(name), "the signing config must read $name from the environment")
-        }
-        assertTrue(script.contains("System.getenv"), "the signing config must read env vars")
+    private fun appBuildScript(): String = read("app/build.gradle.kts")
+
+    private fun workflow(): String = read(".github/workflows/release.yml")
+
+    /** The workflow's job that builds, then the one that signs and publishes. */
+    private fun jobs(): Pair<String, String> {
+        val parts = workflow().split(Regex("""(?m)^  (?:build|publish):$"""))
+        assertEquals(3, parts.size, "release.yml must have a job build, then a job publish")
+        return parts[1] to parts[2]
     }
 
-    // Given two successive release tags,
+    // Given two releases, one after the other,
     // When both APKs are built,
-    // Then the second has a higher versionCode, and its versionName matches the tag.
-    //
-    // The workflow file is CI configuration, outside what the change may write, so this
-    // test checks the part the change owns: the build script computes versionCode and
-    // versionName from an outside source (the tag the workflow passes, a property or a
-    // file) instead of fixing them, so two tags cannot build the same version.
+    // Then the second has a higher versionCode, and its versionName is the release's.
     @Test
     fun `versions go up`() {
         val script = appBuildScript()
 
         val code = Regex("""(?m)^\s*versionCode\s*=\s*(.+?)\s*$""").find(script)
         val name = Regex("""(?m)^\s*versionName\s*=\s*(.+?)\s*$""").find(script)
-        assertTrue(code != null, "app/build.gradle.kts must set versionCode")
-        assertTrue(name != null, "app/build.gradle.kts must set versionName")
+        assertEquals("releaseVersionCode", code?.groupValues?.get(1), "versionCode must follow the release")
+        assertEquals("releaseVersionName", name?.groupValues?.get(1), "versionName must follow the release")
 
         assertTrue(
-            !Regex("""\d+""").matches(code!!.groupValues[1]),
-            "versionCode must come from the tag or a file, not a fixed number"
+            script.contains("""System.getenv("TRACEGLASS_VERSION_NAME")"""),
+            "the build must read the version it is given"
         )
         assertTrue(
-            !Regex(""""[^"]*"""").matches(name!!.groupValues[1]),
-            "versionName must come from the tag or a file, not a fixed string"
-        )
-
-        val outside = Regex("""System\.getenv|providers\.|findProperty|getProperty|gradleProperty|readText|File\(""")
-        assertTrue(
-            outside.containsMatchIn(code.groupValues[1]) || outside.containsMatchIn(script),
-            "versionCode must be read from the environment, a property or a file"
-        )
-        assertTrue(
-            outside.containsMatchIn(name.groupValues[1]) || outside.containsMatchIn(script),
-            "versionName must be read from the environment, a property or a file"
+            jobs().first.contains("TRACEGLASS_VERSION_NAME: \${{ steps.version.outputs.version }}"),
+            "release.yml must give the build the version it computed"
         )
     }
 
-    // Given the signing secrets are missing,
-    // When the release workflow runs,
-    // Then it fails with a clear message and publishes no unsigned APK.
-    //
-    // The workflow file is CI configuration, outside what the change may write, so this
-    // test checks the part the change owns: building the release without the signing
-    // secrets in the environment fails the build with a message saying a secret is
-    // missing, scoped to release builds so debug builds and unit tests still run, and
-    // the release never falls back to the debug key or to an unsigned APK.
+    // Given the job that runs the project's code and its packages,
+    // When it builds the release APK,
+    // Then it can read no key, and the APK is not signed, not even with the debug key.
     @Test
-    fun `no secrets, no APK`() {
-        val script = appBuildScript()
+    fun `the build holds no key`() {
+        assertTrue(!Regex("(?i)signingConfigs|keystore").containsMatchIn(appBuildScript()), "Gradle must sign no release")
 
-        assertTrue(script.contains("signingConfigs"), "app/build.gradle.kts must define a signingConfig")
+        val (build, _) = jobs()
+        assertTrue(!build.contains("secrets."), "the job build must read no secret")
+        assertTrue(!build.contains("environment:"), "the job build must not enter the environment release")
+    }
+
+    // Given a phone, arm64-v8a or armeabi-v7a,
+    // When the release APK is built,
+    // Then it holds the libraries of both, no other, and the workflow checks it.
+    @Test
+    fun `the release is for phones only`() {
+        val release = appBuildScript().substringAfter("        release {").substringBefore("\n        }\n")
+        assertTrue(
+            release.contains("""abiFilters += listOf("arm64-v8a", "armeabi-v7a")"""),
+            "the release build must hold arm64-v8a and armeabi-v7a alone"
+        )
+        assertTrue(
+            jobs().first.contains("[ \"\$abis\" = \"arm64-v8a armeabi-v7a\" ]"),
+            "release.yml must check which phones the APK is for"
+        )
+    }
+
+    // Given the job that holds the key,
+    // When it publishes the APK,
+    // Then it runs nothing of the project, and stops on a missing secret or another key.
+    @Test
+    fun `the key signs apart from the project's code`() {
+        val (_, publish) = jobs()
+        assertTrue(publish.contains("    environment: release\n"), "the key belongs to the environment release")
+        assertTrue(!publish.contains("actions/checkout"), "the job publish must not check the project out")
+        assertTrue(!publish.contains("gradlew"), "the job publish must not run the project's build")
         listOf(
-            "TRACEGLASS_KEYSTORE_PASSWORD",
-            "TRACEGLASS_KEY_ALIAS",
-            "TRACEGLASS_KEY_PASSWORD"
-        ).forEach { name ->
-            assertTrue(script.contains(name), "the build must check $name")
-        }
+            "TRACEGLASS_KEYSTORE_B64: \${{ secrets.TRACEGLASS_KEYSTORE_B64 }}",
+            "TRACEGLASS_KEYSTORE_PASSWORD: \${{ secrets.TRACEGLASS_KEYSTORE_PASSWORD }}",
+            "TRACEGLASS_KEY_ALIAS: \${{ secrets.TRACEGLASS_KEY_ALIAS }}",
+            "TRACEGLASS_KEY_PASSWORD: \${{ secrets.TRACEGLASS_KEY_PASSWORD }}",
+            "ANDROID_CERT_SHA256: \${{ vars.ANDROID_CERT_SHA256 }}"
+        ).forEach { assertTrue(publish.contains(it), "the job publish must read $it") }
+        assertTrue(
+            publish.contains(
+                "for name in TRACEGLASS_KEYSTORE_B64 TRACEGLASS_KEYSTORE_PASSWORD " +
+                    "TRACEGLASS_KEY_ALIAS TRACEGLASS_KEY_PASSWORD;"
+            ),
+            "a missing secret must stop the release"
+        )
+        assertTrue(
+            publish.contains("[ -n \"\$ANDROID_CERT_SHA256\" ] ||"),
+            "a certificate nobody has checked yet must stop the release"
+        )
+        assertTrue(
+            publish.contains("[ \"\$cert\" = \"\$ANDROID_CERT_SHA256\" ] ||"),
+            "another certificate must stop the release"
+        )
+    }
 
-        assertTrue(
-            Regex("""throw\s+\w*Exception|GradleException\(|\berror\(|\brequire\(|\bcheck\(""")
-                .containsMatchIn(script),
-            "the build must fail when a signing secret is missing"
-        )
-        assertTrue(
-            script.lowercase().contains("missing"),
-            "the failure message must say a signing secret is missing"
-        )
-        assertTrue(
-            Regex("""taskGraph|taskNames|doFirst|tasks\.(register|named|matching|configureEach|withType)|gradle\.""")
-                .containsMatchIn(script),
-            "the failure must be scoped to release builds, not every build"
-        )
+    // Given a branch nobody has reviewed, whose jobs can write the repository's caches,
+    // When a release is built,
+    // Then nothing of those caches is in it, and no action can change under its name.
+    @Test
+    fun `no shared cache, and every action pinned`() {
+        val workflow = workflow()
+        assertTrue(!Regex("""actions/cache|(?m)^\s*cache:""").containsMatchIn(workflow), "release.yml must use no cache")
 
-        assertTrue(!script.contains("app-release-unsigned"), "the build must never publish an unsigned APK")
+        val actions = Regex("""uses:\s*(\S+)""").findAll(workflow).map { it.groupValues[1] }.toList()
+        assertTrue(actions.isNotEmpty(), "release.yml uses no action")
+        val loose = actions.filterNot { Regex(""".+@[0-9a-f]{40}""").matches(it) }
+        assertEquals(emptyList<String>(), loose, "pin each action to a full commit SHA")
+    }
+
+    // Given a person who follows the README to install the app,
+    // When they open its link,
+    // Then it is the file the workflow publishes.
+    @Test
+    fun `the README links to the published APK`() {
         assertTrue(
-            !script.contains("""signingConfigs.getByName("debug")"""),
-            "the release build must not fall back to the debug key"
+            jobs().second.contains("gh release create \"v\$VERSION\" TraceGlass.apk "),
+            "release.yml must publish TraceGlass.apk"
+        )
+        assertTrue(
+            read("README.md").contains("https://github.com/JN0V/TraceGlass/releases/latest/download/TraceGlass.apk"),
+            "the README must link to the published APK"
         )
     }
 }
