@@ -13,11 +13,11 @@ Part of the [architecture reference](architecture.md).
 
 ### 11.2 ABI Support
 
-| ABI | Device Type |
-|-----|-------------|
-| arm64-v8a | Modern phones (Pixel, Samsung, OnePlus) |
-| armeabi-v7a | Older 32-bit ARM devices |
-| x86_64 | Emulators (Intel/AMD) |
+| ABI | Device Type | Builds |
+|-----|-------------|--------|
+| arm64-v8a | Modern phones (Pixel, Samsung, OnePlus) | debug, release |
+| armeabi-v7a | Older 32-bit ARM devices | debug, release |
+| x86_64 | Emulators (Intel/AMD) | debug |
 
 ### 11.3 CI/CD
 
@@ -26,6 +26,12 @@ GitHub Actions (`ci.yml`):
 - Runner: Ubuntu latest, JDK 17 (Temurin)
 - Steps: Gradle wrapper validation → cache → debug build → release build → unit tests → lint
 - Caches: Gradle, OpenCV SDK (SHA256 verified)
+
+GitHub Actions (`release.yml`):
+- Trigger: push to main that changes the app
+- Job `build`: next version → Gradle wrapper validation → OpenCV SDK (SHA256 verified) → unit tests → release build, unsigned. No secret, no cache
+- Job `publish`: sign → check the certificate → publish `TraceGlass.apk`. Holds the key, runs nothing of the project
+- See the [Development Guide](development-guide.md#release)
 
 ## 12. Security Measures
 
