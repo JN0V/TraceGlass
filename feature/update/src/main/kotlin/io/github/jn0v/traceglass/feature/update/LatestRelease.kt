@@ -19,6 +19,9 @@ data class LatestRelease(val version: AppVersion, val hasApk: Boolean) {
             }
         } catch (_: JSONException) {
             null
+        } catch (_: StackOverflowError) {
+            // Android's reader calls itself for each level: an answer nested too deep ends here.
+            null
         }
     }
 }

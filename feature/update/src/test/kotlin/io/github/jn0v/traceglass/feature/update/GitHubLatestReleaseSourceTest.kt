@@ -88,6 +88,38 @@ class GitHubLatestReleaseSourceTest {
     }
 
     @Test
+    fun `an answer of 1 MB is read whole`() = runBlocking {
+        val body = "x".repeat(1024 * 1024)
+        serve("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n$body")
+
+        assertEquals(body.length, source().fetch().length)
+    }
+
+    @Test
+    fun `a longer answer is dropped, not read to its end`() = runBlocking {
+        val sentMb = CompletableFuture<Int>()
+        thread(isDaemon = true) {
+            var sent = 0
+            runCatching {
+                server.accept().use { socket ->
+                    val out = socket.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".toByteArray())
+                    val megabyte = ByteArray(1024 * 1024) { 'x'.code.toByte() }
+                    while (sent < 100) {
+                        out.write(megabyte)
+                        sent++
+                    }
+                }
+            }
+            sentMb.complete(sent)
+        }
+
+        assertEquals("", source().fetch())
+        val sent = sentMb.get(20, TimeUnit.SECONDS)
+        assertTrue(sent < 100, "the app took all $sent MB")
+    }
+
+    @Test
     fun `a server that never answers does not hold the caller past its time`() = runBlocking {
         serve(answer = null)
         val start = System.nanoTime()

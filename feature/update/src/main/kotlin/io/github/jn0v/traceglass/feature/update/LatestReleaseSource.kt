@@ -5,8 +5,8 @@ import java.io.IOException
 /** Where the app asks for the latest release. */
 interface LatestReleaseSource {
     /**
-     * The answer as it came, a JSON text; empty when GitHub answered something else, as a refusal.
-     * Throws [IOException] when there is no answer.
+     * The answer as it came, a JSON text; empty when GitHub answered something else, as a refusal
+     * or far too much. Throws [IOException] when there is no answer.
      */
     suspend fun fetch(): String
 }

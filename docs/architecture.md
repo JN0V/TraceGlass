@@ -167,7 +167,7 @@ MainActivity, on ON_START (start, and each return to the screen)
 UpdateChecker.versionToOffer()
     │  no released version (debug, 0.1.0-dev), or "Later" within 7 days → nothing asked
     │  asked within 24 h → the kept answer; else GitHubLatestReleaseSource, 30 s at most
-    │  any answer counts for the day: a refusal or an unreadable one offers nothing
+    │  any answer counts for the day: a refusal, or one longer than 1 MB or unreadable, offers nothing
     │  no answer (no network, not in time) is silent and not kept: asked again the next time
     │  a kept time in the future is ignored
     ▼
