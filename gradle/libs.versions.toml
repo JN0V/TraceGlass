@@ -14,6 +14,8 @@ junit5 = "5.11.4"
 mockk = "1.13.14"
 coil = "3.0.4"
 ndk = "27.2.12479018"
+robolectric = "4.16"
+junit4 = "4.13.2"
 
 [libraries]
 # AndroidX Core
@@ -60,6 +62,13 @@ koin-test = { group = "io.insert-koin", name = "koin-test", version.ref = "koin"
 junit5-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", version.ref = "junit5" }
 junit5-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine", version.ref = "junit5" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+# Compose UI tests on the JVM (JUnit 4, run by the JUnit Platform's vintage engine)
+junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
+junit5-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junit5" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# The Android 15 (SDK 35) runtime Robolectric 4.16 runs the tests on, fetched by Gradle, not by
+# Robolectric at test time. It changes with robolectric's version: see its android-all versions.
+robolectric-android-all-sdk35 = { group = "org.robolectric", name = "android-all-instrumented", version = "15-robolectric-13954326-i7" }
 
 # Image loading
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
