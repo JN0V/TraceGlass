@@ -174,7 +174,7 @@ UpdateChecker.versionToOffer()
 UpdateUiState.offeredVersion → UpdateBanner, where app/UpdateOffer.kt lets it show
 ```
 
-**Where the banner shows** (`UpdateOffer.kt`): on the tracing screen while it is empty (camera allowed, no picture, no session, none waiting to be resumed), and in Settings unless a session runs. Settings opens only from a tracing screen that holds a picture, so it reaches people who resume their picture each time. Someone who never presses "Stop" is not told before they do.
+**Where the banner shows** (`UpdateOffer.kt`): on the tracing screen while it is empty (camera allowed, no picture, no session, none waiting to be resumed), and in Settings unless a session runs. Settings opens only from a tracing screen that holds a picture, never from the empty screen. Someone who resumes the same picture at each start sees the offer there only, if they open Settings. Someone who never presses "Stop" is not told before they do.
 
 Section 10 is on its own page: [Testing Architecture](architecture-testing.md).
 

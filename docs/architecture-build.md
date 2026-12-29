@@ -33,7 +33,7 @@ GitHub Actions (`ci.yml`):
 |---------|----------|
 | Cleartext HTTP blocked | `network_security_config.xml` |
 | One host trusted, `api.github.com` (update check); no other certificate is accepted | `network_security_config.xml` |
-| Permissions: `CAMERA` and `INTERNET` only, checked by `NetworkUseTest` | `AndroidManifest.xml` |
+| Permissions: the app asks for `CAMERA` and `INTERNET` only. `NetworkUseTest` reads this source file, not the built app, where a library could add its own | `AndroidManifest.xml` |
 | Stack protector | CMake: `-fstack-protector-strong` |
 | FORTIFY_SOURCE | CMake: `-D_FORTIFY_SOURCE=2` |
 | RELRO + NOW | CMake: `-Wl,-z,relro -Wl,-z,now` |

@@ -42,8 +42,9 @@ import org.koin.compose.koinInject
 // has two places, and no other:
 // - the tracing screen while it is empty: no picture, no session, none waiting to be resumed;
 // - Settings, unless a session runs. Settings opens only from a tracing screen that holds a
-//   picture, so it reaches people who resume their picture each time. Someone who never presses
-//   "Stop" is not told before they do: a drawing goes first.
+//   picture. Someone who resumes the same picture at each start sees the offer there only, if
+//   they open Settings. Someone who never presses "Stop" is not told before they do: a drawing
+//   goes first.
 
 /**
  * [saved] is null until the saved session is read: nothing shows before, so nothing flashes.
