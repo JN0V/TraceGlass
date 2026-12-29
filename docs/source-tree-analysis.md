@@ -186,6 +186,7 @@ TraceGlass/
 ├── build.gradle.kts                  # Root: subprojects config, JUnit 5 platform
 ├── settings.gradle.kts               # Module includes, dependency resolution
 ├── gradle/libs.versions.toml         # Version catalog
+├── gradle/robolectric.gradle.kts     # Android and Compose tests on the JVM
 └── gradle.properties                 # Memory, Compose, AndroidX flags
 ```
 

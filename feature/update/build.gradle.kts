@@ -4,15 +4,17 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+apply(from = rootProject.file("gradle/robolectric.gradle.kts"))
+
 android {
     namespace = "io.github.jn0v.traceglass.feature.update"
 
-    defaultConfig {
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -38,9 +40,5 @@ dependencies {
     // The JVM tests get a stub of org.json from the Android SDK: this is the real one, for them only.
     testImplementation("org.json:json:20240303")
 
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-
     debugImplementation(libs.androidx.compose.ui.tooling)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
