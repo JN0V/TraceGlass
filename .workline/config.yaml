@@ -22,6 +22,22 @@ roles:
       # Its proof on the modules its code and the tests touch; the pull
       # request's CI builds, tests and lints every module.
       proof-command: './gradlew --console=plain $(echo {packages} | sed -E ''s#\./##g; s#/#:#g; s#([^ ]+)#:\1:testDebugUnitTest#g'')'
+  reviewer:
+    settings:
+      # A BLOCK of the reader, the one call that reads a change, holds the
+      # merge: correctness, intent and tests defects among them; the owner
+      # was finding those after the line had them and let them pass. Its
+      # WARN, and the spec lenses' findings, warn.
+      ai-findings: {verifier: block}
+      # Lines of the code a spec names, given to the spec lenses (600
+      # shipped). The reader of a change reads it whole, in parts past one
+      # call, whatever this says.
+      code-lines-max: 3000
+      # The tokens a run may spend, all its calls (300k shipped): a cap,
+      # not a spend. Once its first part is asked, a change is read to its
+      # last part whatever is left. Past the cap, a run asks nothing more,
+      # and does not record the commits as reviewed.
+      ai-max-tokens: 600000
 
 routing:
   # On a pull request, the committer and the documentalist, the tester's
@@ -32,6 +48,10 @@ routing:
   events: {pre-push: [committer, documentalist], merge-request: [committer, documentalist, tester, reviewer],
     schedule: [documentalist, product-owner, reviewer], issue: [product-owner, reviewer, tester, developer]}
 
-# Cautious: the forge merges only what the owner accepted with the
-# label workline:accepted; nothing merges alone.
-merge: {autonomy: cautious}
+# Normal: workline's own docs and records merge with no label once their
+# required checks pass; so does a reproduced bug's fix, with no finding
+# open that blocks or is Important. A feature, a task, any other pull
+# request and a file CODEOWNERS lists wait for the owner's label
+# workline:accepted. A merge publishes nothing: release.yml runs on a v*
+# tag or by hand.
+merge: {autonomy: normal}

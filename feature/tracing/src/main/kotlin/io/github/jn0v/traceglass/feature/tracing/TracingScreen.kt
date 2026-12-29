@@ -9,6 +9,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.net.Uri
+import java.io.File
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,15 +73,12 @@ fun TracingScreen(
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        uri?.let {
-            val internalUri = ImageFileHelper.copyImageToInternal(context, it)
-            viewModel.onImageSelected(internalUri ?: it)
-        }
+        onPickerResult(context, viewModel, uri)
     }
 
     if (uiState.showTimelapseRestoreDialog) {
         AlertDialog(
-            onDismissRequest = { viewModel.onTimelapseRestoreDiscard() },
+            onDismissRequest = { viewModel.onTimelapseRestoreDialogDismissed() },
             title = { Text(stringResource(R.string.timelapse_restore_title)) },
             text = { Text(pluralStringResource(R.plurals.timelapse_restore_message, uiState.pendingTimelapseSnapshotCount, uiState.pendingTimelapseSnapshotCount)) },
             confirmButton = {
@@ -101,7 +101,7 @@ fun TracingScreen(
 
     if (uiState.showResumeSessionDialog) {
         AlertDialog(
-            onDismissRequest = { viewModel.onResumeSessionDeclined() },
+            onDismissRequest = { viewModel.onResumeSessionDialogDismissed() },
             title = { Text(stringResource(R.string.resume_session_title)) },
             text = { Text(stringResource(R.string.resume_session_message)) },
             confirmButton = {
@@ -144,6 +144,7 @@ fun TracingScreen(
                 onOverlayGesture = viewModel::onOverlayGesture,
                 onSetViewDimensions = viewModel::setViewDimensions,
                 isSessionActive = uiState.isSessionActive,
+                keepScreenOn = uiState.keepScreenOn,
                 areControlsVisible = uiState.areControlsVisible,
                 onToggleSession = viewModel::onToggleSession,
                 onToggleControlsVisibility = viewModel::onToggleControlsVisibility,
@@ -169,6 +170,9 @@ fun TracingScreen(
                 onViewportPan = viewModel::onViewportPan,
                 showLockSnackbar = uiState.showLockSnackbar,
                 onLockSnackbarShown = viewModel::onLockSnackbarShown,
+                showImageUnreadableMessage = uiState.showImageUnreadableMessage,
+                imageUnreadablePicks = uiState.imageUnreadablePicks,
+                onImageUnreadableMessageShown = viewModel::onImageUnreadableMessageShown,
                 isTimelapseRecording = uiState.isTimelapseRecording,
                 isTimelapsePaused = uiState.isTimelapsePaused,
                 snapshotCount = uiState.snapshotCount,
@@ -205,4 +209,36 @@ fun TracingScreen(
             )
         }
     }
+}
+
+/**
+ * The picker's result, as the screen's picker callback hands it over: nothing picked does
+ * nothing; a picked picture is copied, checked as a picture by [ImageFileHelper.isDecodablePicture],
+ * and handed on by [onPicturePicked].
+ */
+internal fun onPickerResult(context: Context, viewModel: TracingViewModel, picked: Uri?) {
+    picked ?: return
+    onPicturePicked(context, viewModel, picked, ImageFileHelper::isDecodablePicture)
+}
+
+/**
+ * What the screen does with a picture the picker gives: store a copy in the app, if it
+ * passes [isPicture], then hand the copy's result to [onPictureCopied].
+ */
+internal fun onPicturePicked(
+    context: Context,
+    viewModel: TracingViewModel,
+    picked: Uri,
+    isPicture: (File) -> Boolean = { true }
+) {
+    onPictureCopied(viewModel, ImageFileHelper.copyImageToInternal(context, picked, isPicture))
+}
+
+/**
+ * The copy's result, given to the view model: the stored copy is shown; no copy (a picture
+ * that cannot be read) keeps the one shown and shows a short message. The picker's own
+ * address is never handed over.
+ */
+internal fun onPictureCopied(viewModel: TracingViewModel, copied: Uri?) {
+    if (copied == null) viewModel.onImageUnreadable() else viewModel.onImageSelected(copied)
 }

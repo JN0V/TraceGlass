@@ -103,6 +103,7 @@ class TracingViewModel(
     // Timelapse state
     private var timelapseSession: TimelapseSession? = null
     private var timelapseObserverJob: Job? = null
+    private var timelapseStartJob: Job? = null
 
     init {
         flashlightController.isTorchOn
@@ -147,8 +148,25 @@ class TracingViewModel(
 
     fun onImageSelected(uri: Uri?) {
         uri ?: return
-        _uiState.update { it.copy(overlayImageUri = uri) }
+        _uiState.update { it.copy(overlayImageUri = uri, showImageUnreadableMessage = false) }
         viewModelScope.launch { saveSession() }
+    }
+
+    /**
+     * The screen calls this when a picked picture could not be read (its copy gave nothing).
+     * The picture shown stays, so the session keeps saving it; a short message says the new
+     * one could not be read, until it is shown or a good picture is chosen. Each call counts
+     * one more pick in [TracingUiState.imageUnreadablePicks], so a second bad pick shows the
+     * message again even when the field went true, false and true while the screen was away.
+     */
+    fun onImageUnreadable() {
+        _uiState.update {
+            it.copy(showImageUnreadableMessage = true, imageUnreadablePicks = it.imageUnreadablePicks + 1)
+        }
+    }
+
+    fun onImageUnreadableMessageShown() {
+        _uiState.update { it.copy(showImageUnreadableMessage = false) }
     }
 
     fun onOpacityChanged(opacity: Float) {
@@ -172,14 +190,19 @@ class TracingViewModel(
 
     fun onOverlayGesture(centroid: Offset, pan: Offset, zoom: Float, rotation: Float) {
         if (_uiState.value.isOverlayLocked) return
+        val imageCenter = Offset(viewWidth / 2f, viewHeight / 2f) + manualOffset
         manualOffset += pan
-        if (zoom != 1f) {
-            // Adjust offset so scale originates from the gesture centroid, not the view center
-            val viewCenter = Offset(viewWidth / 2f, viewHeight / 2f)
-            manualOffset += (centroid - viewCenter) * (1f - zoom)
+        if (zoom != 1f || rotation != 0f) {
+            // Scale and rotate around the gesture centroid, relative to the image's current
+            // centre (view centre + offset), not the view centre: the image centre moves from
+            // centroid + v to centroid + zoom * R(rotation) * v, with v = imageCenter - centroid.
+            val v = imageCenter - centroid
+            val rad = Math.toRadians(rotation.toDouble())
+            val c = kotlin.math.cos(rad).toFloat()
+            val s = kotlin.math.sin(rad).toFloat()
+            val rotated = Offset(c * v.x - s * v.y, s * v.x + c * v.y)
+            manualOffset += rotated * zoom - v
             manualScaleFactor *= zoom
-        }
-        if (rotation != 0f) {
             manualRotation += rotation
         }
         updateOverlayFromCombined()
@@ -308,15 +331,23 @@ class TracingViewModel(
             }
             return
         }
+        // A second tap while the folder is being emptied starts nothing more
+        if (timelapseStartJob?.isActive == true) return
 
-        val session = TimelapseSession(onCapture = { index ->
-            analyzer.snapshotCallback = { bytes ->
-                storage.saveSnapshot(bytes, index)
-            }
-        })
-        timelapseSession = session
-        session.start(viewModelScope)
-        observeTimelapseState(session)
+        // A new recording numbers its frames from 0: empty the snapshot folder first, so no
+        // frame left by a previous recording (unsaved, or failed to compile) ends up in its video.
+        // The session starts only once the folder is empty, so its first frame cannot be deleted.
+        timelapseStartJob = viewModelScope.launch {
+            withContext(ioDispatcher) { storage.clear() }
+            val session = TimelapseSession(onCapture = { index ->
+                analyzer.snapshotCallback = { bytes ->
+                    storage.saveSnapshot(bytes, index)
+                }
+            })
+            timelapseSession = session
+            session.start(viewModelScope)
+            observeTimelapseState(session)
+        }
     }
 
     fun pauseTimelapse() {
@@ -331,6 +362,9 @@ class TracingViewModel(
     }
 
     fun stopTimelapse() {
+        // A stop while the folder is still being emptied: the new recording never starts
+        timelapseStartJob?.cancel()
+        timelapseStartJob = null
         val session = timelapseSession ?: return
         session.stop()
         frameAnalyzer?.snapshotCallback = null
@@ -381,6 +415,8 @@ class TracingViewModel(
                             isCompiling = false,
                             compilationProgress = 1f,
                             compiledVideoPath = result.outputFile.absolutePath,
+                            // A new video: the gallery address of a previous one no longer applies
+                            exportedVideoUri = null,
                             showPostCompilationDialog = true
                         )
                     }
@@ -481,8 +517,12 @@ class TracingViewModel(
         }
     }
 
+    /**
+     * A tap beside "Timelapse ready!", or Back: the dialog stays, so the compiled video stays
+     * reachable. It closes only by Save to Gallery, Share or Discard.
+     */
     fun onDismissPostCompilationDialog() {
-        _uiState.update { it.copy(showPostCompilationDialog = false) }
+        // Intentionally a no-op.
     }
 
     fun onExportSuccessShown() {
@@ -567,6 +607,13 @@ class TracingViewModel(
             // Store pending restore data and show dialog
             pendingRestoreData.set(data)
 
+            if (data.isPictureOnly()) {
+                // A session holding nothing but a picture, as the first-run walkthrough
+                // leaves it: nothing to lose either way, so restore it without asking.
+                onResumeSessionAccepted()
+                return
+            }
+
             _uiState.update { it.copy(showResumeSessionDialog = true) }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             // Transition back to Idle so retry works after cancellation
@@ -578,6 +625,9 @@ class TracingViewModel(
             restoreState.set(RestoreState.Idle)
         }
     }
+
+    /** True when every field but the picture is at its default: what the walkthrough saves. */
+    private fun SessionData.isPictureOnly(): Boolean = this == SessionData(imageUri = imageUri)
 
     fun onResumeSessionAccepted() {
         val data = pendingRestoreData.getAndSet(null) ?: return
@@ -617,6 +667,14 @@ class TracingViewModel(
             sessionRepository.clear()
             cleanupTempFiles()
         }
+    }
+
+    /**
+     * A tap beside "Resume session?", or Back: the dialog stays and nothing is cleared.
+     * Only the "New session" button clears the saved session.
+     */
+    fun onResumeSessionDialogDismissed() {
+        // Intentionally a no-op.
     }
 
     private fun restoreTimelapseState(data: SessionData) {
@@ -678,6 +736,14 @@ class TracingViewModel(
         viewModelScope.launch(ioDispatcher) {
             cleanupTempFiles()
         }
+    }
+
+    /**
+     * A tap beside "Timelapse snapshots found", or Back: the dialog stays and nothing is deleted.
+     * Only the "Discard" button deletes the snapshots.
+     */
+    fun onTimelapseRestoreDialogDismissed() {
+        // Intentionally a no-op.
     }
 
     private fun resetTracking() {
@@ -762,7 +828,8 @@ class TracingViewModel(
                 )
             }
 
-            // Source rect: centered in view, matching paper aspect ratio (cached from reference)
+            // Source rect: centered in view, matching the paper aspect ratio
+            // (the calculator's running mean over 4-marker frames, see OverlayTransformCalculator)
             val paperAR = previousTransform.paperAspectRatio
             val srcW: Float
             val srcH: Float

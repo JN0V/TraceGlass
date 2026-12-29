@@ -125,7 +125,7 @@
 1. On the Setup Guide screen, scroll to the bottom "Downloads" section.
 2. Tap "Download printable marker sheet (opens browser)".
 3. Return to app, tap "Download 3D phone stand model (opens browser)".
-**Expected Result:** Each button opens the device browser navigating to the respective GitHub release URLs (markers.pdf and phone-stand.stl).
+**Expected Result:** Each button opens the device browser: the marker sheet opens the repository's own `docs/aruco-markers-a4.pdf` (raw on `main`), the stand model its GitHub release URL (phone-stand.stl).
 
 ### TC-ONB-15: Setup guide — Back navigation
 **Description:** Verify the back arrow on the Setup Guide returns to the onboarding carousel.
@@ -446,12 +446,14 @@
 1. With an active session, tap the "Stop" FAB.
 **Expected Result:** The button text changes back to "Start" and the color returns to primary. The session is no longer active.
 
-### TC-SES-05: Screen timeout resumes after stopping
-**Description:** Verify the screen can time out again after stopping the session.
+### TC-SES-05: Screen stays on while a picture is shown
+**Description:** Verify the screen stays on whenever an overlay picture is shown, with or without a session, and times out again away from the camera screen.
 **Steps:**
-1. Stop an active session.
-2. Wait for the device screen timeout period.
-**Expected Result:** The screen dims and turns off normally (FLAG_KEEP_SCREEN_ON is cleared).
+1. Set the device screen timeout to its shortest value (e.g., 15 seconds).
+2. Pick an overlay picture; do not tap "Start". Leave the device untouched for longer than the timeout.
+3. Tap "Start", then "Stop", with the picture still shown. Leave the device untouched again.
+4. Open the Settings screen and wait for the timeout.
+**Expected Result:** After steps 2 and 3 the screen remains on (FLAG_KEEP_SCREEN_ON is set). After step 4 the screen dims and turns off normally (FLAG_KEEP_SCREEN_ON is cleared). With no picture and no session, the screen times out normally.
 
 ### TC-SES-06: Hide controls by tapping
 **Description:** Verify tapping the screen hides all controls when controls are visible.

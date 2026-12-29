@@ -12,6 +12,15 @@ android {
     }
 }
 
+// SetupGuideViewModelTest checks that the marker sheet the setup guide links to is in the
+// repository. Declared as an input, renaming or removing it alone reruns the unit tests
+// instead of leaving them UP-TO-DATE (or taken from the build cache) with the old result.
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.file("docs/aruco-markers-a4.pdf"))
+        .withPropertyName("markerSheetReadByTests")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(project(":core:session"))
     implementation(project(":core:camera"))

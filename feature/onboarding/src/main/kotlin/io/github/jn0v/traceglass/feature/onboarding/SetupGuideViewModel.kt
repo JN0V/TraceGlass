@@ -17,7 +17,7 @@ class SetupGuideViewModel : ViewModel() {
 
     companion object {
         const val MARKER_SHEET_URL =
-            "https://github.com/jn0v/traceglass/releases/latest/download/markers.pdf"
+            "https://github.com/JN0V/TraceGlass/raw/main/docs/aruco-markers-a4.pdf"
         const val STAND_MODEL_URL =
             "https://github.com/jn0v/traceglass/releases/latest/download/phone-stand.stl"
     }

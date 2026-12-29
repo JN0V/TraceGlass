@@ -160,6 +160,74 @@ class WalkthroughViewModelTest {
     }
 
     @Nested
+    inner class Skip {
+        @Test
+        fun `onSkip after 15 s of detection completes, saves nothing and stops the timer`() = runVmTest {
+            vm.startDetection()
+            advanceTimeBy(15_100)
+            assertEquals(15, vm.uiState.value.elapsedSeconds)
+
+            vm.onSkip()
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+            assertEquals(0, fakeSessionRepo.saveCount)
+            assertNull(vm.uiState.value.imageUri)
+            assertEquals(0, fakeOnboardingRepo.setTooltipShownCount)
+
+            advanceTimeBy(5_000)
+            assertEquals(15, vm.uiState.value.elapsedSeconds)
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+        }
+
+        @Test
+        fun `onSkip while picking an image completes and saves nothing`() = runVmTest {
+            vm.onProceedToPickImage()
+            vm.onSkip()
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.COMPLETED, vm.uiState.value.step)
+            assertEquals(0, fakeSessionRepo.saveCount)
+            assertEquals(0, fakeOnboardingRepo.setTooltipShownCount)
+        }
+
+        @Test
+        fun `picking an image on PICK_IMAGE still leads to the tooltip`() = runVmTest {
+            vm.onProceedToPickImage()
+            vm.onImagePicked("file:///x.jpg")
+            advanceUntilIdle()
+            assertEquals(WalkthroughStep.SHOW_TOOLTIP, vm.uiState.value.step)
+            assertEquals("file:///x.jpg", vm.uiState.value.imageUri)
+        }
+    }
+
+    @Nested
+    inner class CanSkip {
+        @Test
+        fun `canSkip is true on DETECTING_MARKERS`() {
+            assertTrue(WalkthroughUiState(step = WalkthroughStep.DETECTING_MARKERS).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on MARKERS_FOUND`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.MARKERS_FOUND).canSkip)
+        }
+
+        @Test
+        fun `canSkip is true on PICK_IMAGE`() {
+            assertTrue(WalkthroughUiState(step = WalkthroughStep.PICK_IMAGE).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on SHOW_TOOLTIP`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.SHOW_TOOLTIP).canSkip)
+        }
+
+        @Test
+        fun `canSkip is false on COMPLETED`() {
+            assertFalse(WalkthroughUiState(step = WalkthroughStep.COMPLETED).canSkip)
+        }
+    }
+
+    @Nested
     inner class FullFlow {
         @Test
         fun `complete walkthrough flow from detection to completion`() = runVmTest {
@@ -190,5 +258,86 @@ class WalkthroughViewModelTest {
             assertEquals(1, fakeSessionRepo.saveCount)
             assertEquals(1, fakeOnboardingRepo.setTooltipShownCount)
         }
+    }
+
+    /*
+     * Two markers, as the walkthrough's state shows it.
+     * Given the walkthrough searching (startDetection), When the analyser reports
+     * 2 markers in view (onMarkersInView(2)), Then uiState.markersInView is 2 and
+     * the step stays DETECTING_MARKERS (keeps searching).
+     * Clauses:
+     * - searching: startDetection, step DETECTING_MARKERS.
+     * - count 2: markersInView 2 (a count left at 0 fails).
+     * - keeps searching: step still DETECTING_MARKERS, markersDetected false.
+     */
+    @Test
+    fun `onMarkersInView while searching sets the count shown`() = runVmTest {
+        vm.startDetection()
+        advanceTimeBy(1100)
+
+        vm.onMarkersInView(2)
+
+        assertEquals(2, vm.uiState.value.markersInView)
+        assertEquals(WalkthroughStep.DETECTING_MARKERS, vm.uiState.value.step)
+        assertFalse(vm.uiState.value.markersDetected)
+    }
+
+    /*
+     * Count follows the camera, as the walkthrough's state shows it.
+     * Given three markers reported while searching, then none,
+     * When both counts reach the view model, Then markersInView goes from 3 to 0.
+     * Clauses:
+     * - 3 shown first: assert 3 after onMarkersInView(3).
+     * - then 0: assert 0 after onMarkersInView(0) (a count that only rises fails).
+     */
+    @Test
+    fun `the count shown follows the analyser from 3 to 0`() = runVmTest {
+        vm.startDetection()
+        advanceTimeBy(1100)
+
+        vm.onMarkersInView(3)
+        assertEquals(3, vm.uiState.value.markersInView)
+
+        vm.onMarkersInView(0)
+        assertEquals(0, vm.uiState.value.markersInView)
+    }
+
+    /*
+     * Confirmed stays confirmed: the count is not shown nor updated after the confirmation.
+     * Given 2 markers reported while searching, then the setup confirmed (onMarkersDetected),
+     * When a later picture reports 0 markers, Then markersInView keeps 2 and the step
+     * stays MARKERS_FOUND.
+     * Clauses:
+     * - confirmed after a count of 2: onMarkersInView(2), onMarkersDetected.
+     * - not updated: markersInView still 2 after onMarkersInView(0).
+     * - confirmation kept: step MARKERS_FOUND, markersDetected true.
+     */
+    @Test
+    fun `onMarkersInView after the confirmation leaves the count unchanged`() = runVmTest {
+        vm.startDetection()
+        advanceTimeBy(1100)
+        vm.onMarkersInView(2)
+        vm.onMarkersDetected()
+
+        vm.onMarkersInView(0)
+
+        assertEquals(2, vm.uiState.value.markersInView)
+        assertEquals(WalkthroughStep.MARKERS_FOUND, vm.uiState.value.step)
+        assertTrue(vm.uiState.value.markersDetected)
+    }
+
+    /*
+     * The count is applied only while searching: on the step PICK_IMAGE it is ignored.
+     * Given the walkthrough on PICK_IMAGE, When onMarkersInView(3), Then markersInView
+     * stays 0 and the step stays PICK_IMAGE.
+     */
+    @Test
+    fun `onMarkersInView while picking an image leaves the count unchanged`() {
+        vm.onProceedToPickImage()
+
+        vm.onMarkersInView(3)
+
+        assertEquals(0, vm.uiState.value.markersInView)
+        assertEquals(WalkthroughStep.PICK_IMAGE, vm.uiState.value.step)
     }
 }

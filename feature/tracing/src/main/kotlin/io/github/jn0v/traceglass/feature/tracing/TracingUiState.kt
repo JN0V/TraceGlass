@@ -33,6 +33,9 @@ data class TracingUiState(
     val viewportPanY: Float = 0f,
     val showUnlockConfirmDialog: Boolean = false,
     val showLockSnackbar: Boolean = false,
+    val showImageUnreadableMessage: Boolean = false,
+    /** One more for each unreadable pick: the screen shows the message again on each. */
+    val imageUnreadablePicks: Int = 0,
     val isTimelapseRecording: Boolean = false,
     val isTimelapsePaused: Boolean = false,
     val snapshotCount: Int = 0,
@@ -51,6 +54,10 @@ data class TracingUiState(
 ) {
     val effectiveOpacity: Float
         get() = if (isInvertedMode) 1f - overlayOpacity else overlayOpacity
+
+    /** The screen stays lit while a picture is shown over the camera, or a session is started. */
+    val keepScreenOn: Boolean
+        get() = overlayImageUri != null || isSessionActive
 }
 
 enum class TrackingState {

@@ -13,7 +13,7 @@
 ## Quick Reference
 
 - **App ID**: `io.github.jn0v.traceglass`
-- **Min SDK**: 33 (Android 13)
+- **Min SDK**: 31 (Android 12)
 - **Target SDK**: 36 (Android 16)
 - **Build**: Gradle 8.12, AGP 8.8.2
 - **Entry Point**: `app/.../MainActivity.kt` → Compose NavHost

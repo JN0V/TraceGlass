@@ -4,6 +4,9 @@ import io.github.jn0v.traceglass.core.cv.DetectedMarker
 import io.github.jn0v.traceglass.core.cv.MarkerResult
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -31,6 +34,9 @@ class OverlayTransformCalculator(
     private var referenceCorners: Map<Int, Pair<Float, Float>>? = null
     private var smoothedCorners: MutableMap<Int, Pair<Float, Float>>? = null
     private var referencePaperAR: Float = 0f
+    // Paper width / height from the markers' own sides, running mean over 4-marker frames
+    private var paperARMean: Float = 0f
+    private var paperARSamples: Int = 0
     private var calibratedFocalLength: Float? = null
     // Rectangular paper coords for constrained homography (paper-size agnostic)
     private var calibratedPaperCorners: List<Pair<Float, Float>>? = null
@@ -97,6 +103,8 @@ class OverlayTransformCalculator(
             calibratedPaperCorners = listOf(tl, tr, br, bl)
             calibratedFocalLength = null
 
+            // Picture edge-length ratio: only a stand-in until a frame gives a
+            // marker-side estimate (see [updatePaperAspectRatio]).
             val w = (dist(tl, tr) + dist(bl, br)) / 2f
             val h = (dist(tl, bl) + dist(tr, br)) / 2f
             referencePaperAR = if (h > 0.001f) w / h else 1f
@@ -112,6 +120,11 @@ class OverlayTransformCalculator(
             // are too distorted for reliable focal length auto-estimation.
             isReferenceRectangular = kotlin.math.abs(hRatio - 1f) < 0.08f &&
                                     kotlin.math.abs(vRatio - 1f) < 0.08f
+        }
+
+        // Paper aspect ratio from the markers' own sides, on every 4-marker frame
+        if (cornerIds.size == 4) {
+            updatePaperAspectRatio(markerById, frameWidth, frameHeight)
         }
 
         // Auto-estimate focal length when reference is rectangular and all 4 visible
@@ -173,10 +186,153 @@ class OverlayTransformCalculator(
             scale = 1f,
             rotation = 0f,
             paperCornersFrame = paperCorners,
-            paperAspectRatio = referencePaperAR
+            paperAspectRatio = if (paperARSamples > 0) paperARMean else referencePaperAR
         )
         lastTransform = transform
         return transform
+    }
+
+    /**
+     * Adds this frame's estimate of the sheet's width / height to a running mean.
+     *
+     * Two measures are combined, see [paperAspectRatioOfFrame]:
+     * - the marker sides: the four markers are squares of one printed size with sides
+     *   parallel to the sheet's edges. Along a straight line a perspective view scales
+     *   lengths so that an edge's true length, counted in marker sides, is its length
+     *   in the picture divided by the geometric mean of the two marker sides lying on
+     *   it. No focal length is needed, and the camera's tilt cancels out. But a marker
+     *   only 15 px wide, its corners given in whole pixels, has sides up to 1 px off:
+     *   the measure is then up to 6 % off, by the same amount on every frame of a
+     *   phone that does not move.
+     * - the sheet's four outer corners, hundreds of pixels apart, seen by a pinhole
+     *   camera with square pixels and its principal point at the frame's centre.
+     *
+     * Frame n weighs 1/n, n capped at [PAPER_AR_MAX_SAMPLES]. A frame where a
+     * marker lacks four corners, or a marker side is under 1 px, is skipped.
+     */
+    private fun updatePaperAspectRatio(
+        markerById: Map<Int, DetectedMarker>,
+        frameWidth: Float,
+        frameHeight: Float
+    ) {
+        val ratio = paperAspectRatioOfFrame(markerById, frameWidth, frameHeight) ?: return
+        if (paperARSamples < PAPER_AR_MAX_SAMPLES) paperARSamples++
+        paperARMean += (ratio - paperARMean) / paperARSamples
+    }
+
+    /**
+     * The sheet's width / height seen on one 4-marker frame, or null to skip the frame.
+     *
+     * The outer corners give the homography H of the unit square onto the picture.
+     * For a camera of focal length f, with K = [f 0 cx; 0 f cy; 0 0 1], the columns
+     * v1, v2 of K⁻¹·H are the sheet's width and height directions, so the ratio is
+     * |v1| / |v2| and v1 must be orthogonal to v2. f is unknown: among focal lengths
+     * from a quarter of the frame's size up to an orthographic view, the one kept is
+     * the one where v1, v2 are closest to orthogonal and the ratio closest to the
+     * marker-side measure, each weighed by its own error.
+     * - Phone flat: the ratio is the same whatever f, the outer corners alone give it.
+     * - Phone leaning about a sheet's edge: v1, v2 are orthogonal whatever f, the
+     *   marker sides choose f, the result is the marker-side measure.
+     * - Phone leaning otherwise: orthogonality gives f.
+     */
+    private fun paperAspectRatioOfFrame(
+        markerById: Map<Int, DetectedMarker>,
+        frameWidth: Float,
+        frameHeight: Float
+    ): Float? {
+        val markerRatio = markerSideAspectRatio(markerById) ?: return null
+        if (frameWidth <= 0f || frameHeight <= 0f) return markerRatio
+        val outer = (0..3).map { id ->
+            val c = markerById[id]?.corners?.getOrNull(id) ?: return markerRatio
+            Pair(c.first.toDouble(), c.second.toDouble())
+        }
+        val h = unitSquareToQuad(outer) ?: return markerRatio
+        val cx = frameWidth / 2.0
+        val cy = frameHeight / 2.0
+        // Columns of H with the principal point taken out: (x, y) scale with 1/f
+        val x1 = h[0] - cx * h[6]; val y1 = h[3] - cy * h[6]; val z1 = h[6]
+        val x2 = h[1] - cx * h[7]; val y2 = h[4] - cy * h[7]; val z2 = h[7]
+
+        val logMarker = ln(markerRatio.toDouble())
+        val size = maxOf(frameWidth, frameHeight).toDouble()
+        var best = Double.MAX_VALUE
+        var bestRatio = Double.NaN
+        // i in 0 until FOCAL_STEPS: f from FOCAL_MIN to FOCAL_MAX times the frame's
+        // size, log-spaced; i == FOCAL_STEPS: orthographic view (f infinite).
+        for (i in 0..FOCAL_STEPS) {
+            val f2 = if (i == FOCAL_STEPS) 0.0 else {
+                val f = size * FOCAL_MIN * (FOCAL_MAX / FOCAL_MIN).pow(i / (FOCAL_STEPS - 1.0))
+                f * f
+            }
+            // |v1|², |v2|² and v1·v2, times f² (f infinite: the limit, z terms dropped)
+            val n1 = x1 * x1 + y1 * y1 + z1 * z1 * f2
+            val n2 = x2 * x2 + y2 * y2 + z2 * z2 * f2
+            val dot = x1 * x2 + y1 * y2 + z1 * z2 * f2
+            if (n1 < 1e-12 || n2 < 1e-12 || !n1.isFinite() || !n2.isFinite()) continue
+            val cos = dot / sqrt(n1 * n2)
+            val logRatio = 0.5 * ln(n1 / n2)
+            val eCos = cos / ORTHOGONALITY_ERROR
+            val eRatio = (logRatio - logMarker) / MARKER_SIDE_ERROR
+            val cost = eCos * eCos + eRatio * eRatio
+            if (cost < best) {
+                best = cost
+                bestRatio = exp(logRatio)
+            }
+        }
+        if (!bestRatio.isFinite() || bestRatio <= 0.0) return markerRatio
+        return bestRatio.toFloat()
+    }
+
+    /**
+     * Width / height from the markers' own sides (see [updatePaperAspectRatio]),
+     * or null when a marker lacks four corners or a side is under 1 px.
+     */
+    private fun markerSideAspectRatio(markerById: Map<Int, DetectedMarker>): Float? {
+        val markers = (0..3).map { markerById[it] ?: return null }
+        if (markers.any { it.corners.size < 4 }) return null
+
+        // Side of marker i along the sheet's width (w) and height (h)
+        val w = markers.map { m ->
+            val c = m.corners
+            (dist(c[0], c[1]) + dist(c[3], c[2])) / 2f
+        }
+        val h = markers.map { m ->
+            val c = m.corners
+            (dist(c[0], c[3]) + dist(c[1], c[2])) / 2f
+        }
+        if (w.any { it < 1f } || h.any { it < 1f }) return null
+
+        val p = markers.mapIndexed { id, m -> m.corners[id] }
+        val width = (dist(p[0], p[1]) / sqrt(w[0] * w[1]) +
+            dist(p[3], p[2]) / sqrt(w[3] * w[2])) / 2f
+        val height = (dist(p[0], p[3]) / sqrt(h[0] * h[3]) +
+            dist(p[1], p[2]) / sqrt(h[1] * h[2])) / 2f
+        if (height < 0.001f || !width.isFinite() || !height.isFinite()) return null
+        val ratio = width / height
+        return if (ratio > 0f && ratio.isFinite()) ratio else null
+    }
+
+    /**
+     * Homography (row-major, h[8] = 1) taking the unit square's (0,0), (1,0), (1,1),
+     * (0,1) to [quad]'s four points, or null when they are degenerate.
+     */
+    private fun unitSquareToQuad(quad: List<Pair<Double, Double>>): DoubleArray? {
+        val (x0, y0) = quad[0]; val (x1, y1) = quad[1]
+        val (x2, y2) = quad[2]; val (x3, y3) = quad[3]
+        val sx = x0 - x1 + x2 - x3
+        val sy = y0 - y1 + y2 - y3
+        val dx1 = x1 - x2; val dx2 = x3 - x2
+        val dy1 = y1 - y2; val dy2 = y3 - y2
+        val den = dx1 * dy2 - dx2 * dy1
+        if (kotlin.math.abs(den) < 1e-9) return null
+        val g = (sx * dy2 - dx2 * sy) / den
+        val hh = (dx1 * sy - sx * dy1) / den
+        val result = doubleArrayOf(
+            x1 - x0 + g * x1, x3 - x0 + hh * x3, x0,
+            y1 - y0 + g * y1, y3 - y0 + hh * y3, y0,
+            g, hh, 1.0
+        )
+        return if (result.all { it.isFinite() }) result else null
     }
 
     /**
@@ -471,7 +627,8 @@ class OverlayTransformCalculator(
                 Pair(centX + w / 2, centY + correctedH / 2),
                 Pair(centX - w / 2, centY + correctedH / 2)
             )
-            referencePaperAR = correctedAR
+            // correctedAR shapes calibratedPaperCorners only; the ratio reported
+            // to the screen is the marker-side running mean.
         }
     }
 
@@ -484,6 +641,8 @@ class OverlayTransformCalculator(
         referenceCorners = null
         smoothedCorners = null
         referencePaperAR = 0f
+        paperARMean = 0f
+        paperARSamples = 0
         calibratedPaperCorners = null
         isReferenceRectangular = false
         prevSmooth = null
@@ -554,4 +713,20 @@ class OverlayTransformCalculator(
 
     private fun lerp(start: Float, end: Float, fraction: Float): Float =
         start + (end - start) * fraction
+
+    private companion object {
+        /** Running-mean window of the paper aspect ratio: 10 s at 30 fps. */
+        const val PAPER_AR_MAX_SAMPLES = 300
+
+        /** Focal lengths tried, times the frame's larger side: 0.25 to 10, log-spaced. */
+        const val FOCAL_MIN = 0.25
+        const val FOCAL_MAX = 10.0
+        const val FOCAL_STEPS = 400
+
+        /** Error of the cosine between the sheet's two directions, from whole-pixel outer corners. */
+        const val ORTHOGONALITY_ERROR = 0.01
+
+        /** Relative error of the marker-side measure, from whole-pixel corners of small markers. */
+        const val MARKER_SIDE_ERROR = 0.03
+    }
 }
