@@ -12,6 +12,8 @@
 | `SessionRepository` | core:session | `save`, `clear` + `sessionData` flow | Session persistence |
 | `SettingsRepository` | core:session | 4 individual setters + `settingsData` flow | User settings |
 | `OnboardingRepository` | feature:onboarding | `setCompleted`, `setTooltipShown`, `setTier`, `reset` | Onboarding state |
+| `UpdateRepository` | feature:update | `saveCheck`, `saveSnooze` + `updateData` flow | What is remembered of the update asks |
+| `LatestReleaseSource` | feature:update | `fetch` | GitHub's answer about the latest release |
 | `SnapshotStorage` | core:timelapse | `saveSnapshot`, `getSnapshotFiles`, `clear` | JPEG snapshot files |
 | `TimelapseCompiler` | core:timelapse | `compile(files, output, fps)` | Video encoding |
 | `VideoExporter` | core:timelapse | `exportToGallery(file, name)` | MediaStore export |
@@ -45,6 +47,9 @@
 | `DataStoreSessionRepository` | core:session | `SessionRepository` | Schema v1, selective key clear |
 | `DataStoreSettingsRepository` | core:session | `SettingsRepository` | IOException fallback |
 | `DataStoreOnboardingRepository` | feature:onboarding | `OnboardingRepository` | Tier selection persistence |
+| `DataStoreUpdateRepository` | feature:update | `UpdateRepository` | IOException fallback |
+| `GitHubLatestReleaseSource` | feature:update | `LatestReleaseSource` | HttpURLConnection, the app's only network call |
+| `UpdateChecker` | feature:update | — | Once a day, 30 s at most, "Later" for seven days |
 | `TimelapseSession` | core:timelapse | — | Coroutine-based capture loop, state machine |
 | `FileSnapshotStorage` | feature:timelapse | `SnapshotStorage` | `filesDir/timelapse/snapshot_%04d.jpg` |
 | `MediaCodecCompiler` | feature:timelapse | `TimelapseCompiler` | H.264, 4Mbps, 16-aligned, Surface encoding |
@@ -60,6 +65,7 @@
 | `OnboardingViewModel` | feature:onboarding | 1 (onboardingRepository) | page, tier, completed |
 | `WalkthroughViewModel` | feature:onboarding | 2 (onboardingRepo, sessionRepo) | step, timer, URI |
 | `SetupGuideViewModel` | feature:onboarding | 0 | selectedSection |
+| `UpdateViewModel` | feature:update | 1 (updateChecker) | `UpdateUiState` |
 
 ## Compose Screens
 
@@ -83,6 +89,7 @@
 | `ExpandableMenu` | feature:tracing | Bottom-left FAB with staggered expand animation |
 | `OnboardingPages` | feature:onboarding | Welcome, TierSelection, MarkerPreparation pages |
 | `OnboardingOverlay` | feature:onboarding | DetectingOverlay, MarkersFoundOverlay, TooltipOverlay |
+| `UpdateBanner` | feature:update | Newer version, "Download" and "Later"; `app/UpdateOffer.kt` places it |
 
 ## Utility Classes
 

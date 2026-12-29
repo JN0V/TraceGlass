@@ -24,8 +24,10 @@ import io.github.jn0v.traceglass.feature.onboarding.OnboardingScreen
 import io.github.jn0v.traceglass.feature.onboarding.SetupGuideScreen
 import io.github.jn0v.traceglass.feature.onboarding.WalkthroughScreen
 import io.github.jn0v.traceglass.feature.tracing.TracingScreen
+import io.github.jn0v.traceglass.feature.tracing.TracingViewModel
 import io.github.jn0v.traceglass.feature.tracing.settings.AboutScreen
 import io.github.jn0v.traceglass.feature.tracing.settings.SettingsScreen
+import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 class MainActivity : ComponentActivity() {
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun TraceGlassNavigation() {
+    val updateOffer = rememberUpdateOffer()
     val onboardingRepository: OnboardingRepository = koinInject()
     val detectionModeSelector: DetectionModeSelector = koinInject()
     // Keep the detector on the mode stored in the settings, whichever screen is showing.
@@ -98,25 +101,31 @@ private fun TraceGlassNavigation() {
             )
         }
         composable("tracing") {
-            TracingScreen(
-                onNavigateToSettings = {
-                    navController.navigate("settings")
-                }
-            )
+            val tracingViewModel: TracingViewModel = koinViewModel()
+            UpdateOfferOverTracing(updateOffer, tracingViewModel) {
+                TracingScreen(
+                    viewModel = tracingViewModel,
+                    onNavigateToSettings = {
+                        navController.navigate("settings")
+                    }
+                )
+            }
         }
         composable("settings") {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onReopenOnboarding = {
-                    navController.navigate("onboarding-reopen")
-                },
-                onSetupGuide = {
-                    navController.navigate("setup-guide")
-                },
-                onAbout = {
-                    navController.navigate("about")
-                }
-            )
+            UpdateOfferUnderSettings(updateOffer) {
+                SettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onReopenOnboarding = {
+                        navController.navigate("onboarding-reopen")
+                    },
+                    onSetupGuide = {
+                        navController.navigate("setup-guide")
+                    },
+                    onAbout = {
+                        navController.navigate("about")
+                    }
+                )
+            }
         }
         composable("about") {
             AboutScreen(

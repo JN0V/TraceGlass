@@ -12,6 +12,7 @@ Part of the [architecture reference](architecture.md).
 | MockK | Mocking (used sparingly — prefer fakes) |
 | kotlinx.coroutines.test | `runTest`, `TestDispatcher`, `advanceUntilIdle` |
 | Compose UI Test | `createComposeRule`, UI assertion |
+| Robolectric (JUnit 4) | Android's classes and screens on the JVM, in `app` and `feature:update`: `gradle/robolectric.gradle.kts` |
 
 ### 10.2 Test Doubles
 
@@ -21,6 +22,8 @@ Part of the [architecture reference](architecture.md).
 | `FakeFlashlightController` | core:camera | Configurable hasFlashlight |
 | `FakeMarkerDetector` | core:cv | Returns configured results, counts calls |
 | `FakeSessionRepository` | core:session | In-memory DataStore, tracks save/clear counts |
+| `FakeUpdateRepository` | feature:update | In-memory, can refuse writes |
+| `FakeLatestReleaseSource` | feature:update | Configured answer and delay, counts asks |
 
 ### 10.3 Test Distribution
 
@@ -33,6 +36,7 @@ Part of the [architecture reference](architecture.md).
 | feature:tracing | 6 (~100+ tests) | ViewModel state machine, gestures, timelapse |
 | feature:onboarding | 4 (~20 tests) | Page navigation, walkthrough flow |
 | feature:timelapse | 5 (~30 tests) | Storage, compilation, DI |
+| feature:update | 8 (56 tests) | Version comparison, once a day, "Later", what is sent, the banner |
 
 ### 10.4 Known Testing Patterns
 

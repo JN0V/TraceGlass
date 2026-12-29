@@ -33,7 +33,7 @@ documentCounts:
 - Physical kit (3D-printable stand + printable marker sheet) as open-source hardware companion
 - Three-tier accessibility (Full DIY → Semi-equipped → Full kit) — zero barrier to entry
 - First open-source AR tracing app on F-Droid — empty niche
-- Single permission (CAMERA only) — maximum privacy trust
+- One dangerous permission (CAMERA) — maximum privacy trust
 
 **Technology:** Kotlin native, Jetpack Compose, CameraX, OpenCV (C++ via JNI). Min SDK API 33 (Android 13).
 
@@ -190,6 +190,7 @@ Kotlin native selected over TypeScript + Capacitor and Tauri 2.0 due to:
 | Permission | Purpose | Required |
 |---|---|---|
 | `CAMERA` | Live camera feed for tracing overlay | Yes — only dangerous permission |
+| `INTERNET` | Asking GitHub once a day whether a newer version is out | No — granted at install, the app works without a network |
 
 **No storage permissions needed** thanks to API 33+:
 - Image import: System Photo Picker (no permission required)
@@ -197,10 +198,10 @@ Kotlin native selected over TypeScript + Capacitor and Tauri 2.0 due to:
 
 ### Offline Mode
 
-- 100% offline operation — no network calls, no backend, no analytics
+- Offline operation — no backend, no analytics; one network call, the update check (NFR10)
 - All features work without internet connection
 - No account creation, no login, no cloud sync
-- Network permission not declared in manifest
+- `INTERNET` declared for the update check only; `network_security_config.xml` trusts `api.github.com` alone
 
 ### F-Droid Compliance
 
@@ -242,7 +243,7 @@ Kotlin native selected over TypeScript + Capacitor and Tauri 2.0 due to:
 - DIY marker guide + MacGyver setup guide
 - Printable marker sheet (external download)
 - 3D printable phone stand model (external download)
-- 100% offline, single permission (CAMERA only)
+- Works offline, one dangerous permission (CAMERA)
 
 ### Phase 2 — Growth
 
@@ -367,7 +368,7 @@ Kotlin native selected over TypeScript + Capacitor and Tauri 2.0 due to:
 
 ### Privacy
 
-- **NFR10:** Zero network calls — app must function with no INTERNET permission in manifest
+- **NFR10:** One network call only — asking `api.github.com` for the latest release, at most once a day, sending nothing about the phone or the person. The app must work fully without a network
 - **NFR11:** No user data collection, no analytics, no telemetry
 - **NFR12:** Imported images are processed in memory only — no copies stored by the app
 - **NFR13:** Time-lapse videos saved only where user expects (shared Movies/ directory)

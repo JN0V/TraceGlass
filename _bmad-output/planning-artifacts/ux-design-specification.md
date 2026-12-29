@@ -61,7 +61,7 @@ The phone is physically stationary — balanced on a stand, box, or improvised s
 ### Platform Strategy
 
 - **Android native only** — touch-based, portrait and landscape support (landscape likely for table drawing)
-- **100% offline** — zero network latency, zero loading states
+- **Works offline** — zero network latency, zero loading states (the daily update check is silent)
 - **Device capabilities used:** Camera (AR overlay), flashlight (low-light assist), audio output (optional tracking cues, break reminders)
 - **Explicitly NOT used:** Haptic/vibration — the phone is balanced on a support. ANY vibration risks moving the device and ruining the overlay alignment. Haptic feedback is forbidden.
 - **Physical constraint:** The phone is stationary. Touch interactions are infrequent and deliberate, not continuous.

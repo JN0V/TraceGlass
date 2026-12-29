@@ -6,7 +6,7 @@
 
 A free, open-source Android app that overlays a semi-transparent reference image on the live camera feed, enabling users to trace drawings on paper in augmented reality.
 
-**100% offline. No ads. No trackers. No accounts.**
+**Works offline. No ads. No trackers. No accounts.** The app makes one network call: it asks GitHub whether a newer version is out ([what it asks, and when](#network-use)).
 
 ## Features
 
@@ -23,6 +23,24 @@ A free, open-source Android app that overlays a semi-transparent reference image
 - **Flashlight toggle** — Built-in torch control for low-light tracing
 - **Break reminders** — Configurable timer with notification tone
 - **Onboarding** — 3-page carousel + interactive camera walkthrough + setup guides
+- **Update offer** — Says when a newer version is out, never during a drawing
+
+## Network use
+
+Everything works without a network, and the app sends your pictures nowhere. It makes one network call, to offer its own updates:
+
+- **What**: `https://api.github.com/repos/JN0V/TraceGlass/releases/latest`, the public page of the latest release.
+- **To whom**: GitHub, and no one else. The app trusts no other host.
+- **When**: when the app starts or comes back to the screen, at most once a day. Any answer from GitHub counts for the day, even an error or one the app cannot use. Only an ask that got no answer (no network, or nothing complete within 30 seconds) is made again the next time.
+- **What GitHub learns**: your IP address, as any site you visit does, and that the request comes from TraceGlass. The app sends no identifier, no phone model, no version and nothing about your use.
+
+When that release is newer and holds `TraceGlass.apk`, a banner offers it:
+
+- **Where**: on the tracing screen while it is empty, and in Settings. Never over the traced picture, nor while a session runs.
+- **Download** opens the file's address in your browser. The browser downloads it, then Android asks whether to install it. The app itself installs nothing.
+- **Later** offers nothing, and asks nothing, for seven days.
+
+A debug build, or one made without a release version, never asks.
 
 ## Install
 
@@ -56,7 +74,7 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 ## Architecture
 
-MVVM with Jetpack Compose, CameraX, and Koin DI. The project is organized into 9 focused modules:
+MVVM with Jetpack Compose, CameraX, and Koin DI. The project is organized into 10 focused modules:
 
 | Module | Responsibility |
 |--------|---------------|
@@ -69,6 +87,7 @@ MVVM with Jetpack Compose, CameraX, and Koin DI. The project is organized into 9
 | `:feature:tracing` | Main tracing screen, ViewModel, UI components |
 | `:feature:onboarding` | First-launch onboarding flow & setup guides |
 | `:feature:timelapse` | Timelapse implementations (MediaCodec, MediaStore) |
+| `:feature:update` | Asks GitHub for a newer version, and the banner that offers it |
 
 See the [Documentation](#documentation) section below for detailed references.
 

@@ -10,10 +10,11 @@ TraceGlass/
 │   ├── src/main/
 │   │   ├── kotlin/.../
 │   │   │   ├── MainActivity.kt       # Single-activity, Compose NavHost (7 routes)
-│   │   │   └── TraceGlassApp.kt      # Application class, Koin DI bootstrap (6 modules)
-│   │   ├── AndroidManifest.xml        # CAMERA permission, network security config
+│   │   │   ├── TraceGlassApp.kt      # Application class, Koin DI bootstrap (7 modules)
+│   │   │   └── UpdateOffer.kt        # Where the banner of a newer version may show
+│   │   ├── AndroidManifest.xml        # CAMERA and INTERNET permissions, network security config
 │   │   └── res/xml/
-│   │       └── network_security_config.xml  # Blocks cleartext HTTP
+│   │       └── network_security_config.xml  # Trusts api.github.com only, blocks cleartext HTTP
 │   └── proguard-rules.pro            # Koin + coroutines keep rules
 │
 ├── core/
@@ -135,20 +136,38 @@ TraceGlass/
 │   │       ├── WalkthroughAnalyzerTest.kt
 │   │       └── SetupGuideViewModelTest.kt
 │   │
-│   └── timelapse/                    # Timelapse implementations
+│   ├── timelapse/                    # Timelapse implementations
+│   │   ├── src/main/kotlin/.../
+│   │   │   ├── FileSnapshotStorage.kt     # JPEG files in filesDir/timelapse/
+│   │   │   ├── MediaCodecCompiler.kt      # H.264 encoding via MediaCodec + MediaMuxer
+│   │   │   ├── MediaStoreVideoExporter.kt # Export to Movies/TraceGlass/ via MediaStore
+│   │   │   ├── IntentVideoSharer.kt       # Android share sheet (ACTION_SEND)
+│   │   │   └── di/
+│   │   │       └── TimelapseModule.kt     # Koin: 4 singleton implementations
+│   │   └── src/test/kotlin/.../
+│   │       ├── FileSnapshotStorageTest.kt
+│   │       ├── MediaCodecCompilerTest.kt
+│   │       ├── TimelapseSessionTest.kt
+│   │       ├── VideoExporterTest.kt
+│   │       └── TimelapseModuleTest.kt
+│   │
+│   └── update/                       # Offer of a newer version
 │       ├── src/main/kotlin/.../
-│       │   ├── FileSnapshotStorage.kt     # JPEG files in filesDir/timelapse/
-│       │   ├── MediaCodecCompiler.kt      # H.264 encoding via MediaCodec + MediaMuxer
-│       │   ├── MediaStoreVideoExporter.kt # Export to Movies/TraceGlass/ via MediaStore
-│       │   ├── IntentVideoSharer.kt       # Android share sheet (ACTION_SEND)
+│       │   ├── UpdateChecker.kt           # Once a day, "Later"
+│       │   ├── GitHubLatestReleaseSource.kt # The app's only network call
+│       │   ├── LatestRelease.kt           # Reads GitHub's answer
+│       │   ├── AppVersion.kt              # 1.10.0 is after 1.9.0
+│       │   ├── DataStoreUpdateRepository.kt
+│       │   ├── UpdateViewModel.kt
+│       │   ├── UpdateBanner.kt
+│       │   ├── ApkDownload.kt             # Opens the APK's address in the browser
 │       │   └── di/
-│       │       └── TimelapseModule.kt     # Koin: 4 singleton implementations
+│       │       └── UpdateModule.kt        # Koin: repository, source, checker, ViewModel
 │       └── src/test/kotlin/.../
-│           ├── FileSnapshotStorageTest.kt
-│           ├── MediaCodecCompilerTest.kt
-│           ├── TimelapseSessionTest.kt
-│           ├── VideoExporterTest.kt
-│           └── TimelapseModuleTest.kt
+│           ├── UpdateCheckerTest.kt
+│           ├── UpdateViewModelTest.kt
+│           ├── GitHubLatestReleaseSourceTest.kt
+│           └── (AppVersion, LatestRelease, DataStore tests, 2 fakes)
 │
 ├── sdk/
 │   └── OpenCV-android-sdk/           # Pre-built OpenCV 4.10.0 (native libs + Java wrappers)
@@ -168,6 +187,7 @@ TraceGlass/
 ├── build.gradle.kts                  # Root: subprojects config, JUnit 5 platform
 ├── settings.gradle.kts               # Module includes, dependency resolution
 ├── gradle/libs.versions.toml         # Version catalog
+├── gradle/robolectric.gradle.kts     # Android and Compose tests on the JVM
 └── gradle.properties                 # Memory, Compose, AndroidX flags
 ```
 

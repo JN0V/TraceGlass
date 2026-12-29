@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Defense-in-depth: NFR10 prohibits network calls; block cleartext explicitly -->
+<!-- Defense-in-depth: NFR10 allows one network call, asking api.github.com for the latest
+     release. No other host is trusted, whatever its certificate, and cleartext is blocked. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors />
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.github.com</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

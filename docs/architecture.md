@@ -7,7 +7,7 @@
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        app (shell)                              │
-│  MainActivity → NavHost (7 routes) ← TraceGlassApp (6 Koin)    │
+│  MainActivity → NavHost (7 routes) ← TraceGlassApp (7 Koin)    │
 └────────┬──────────────────┬──────────────────┬──────────────────┘
          │                  │                  │
 ┌────────▼────────┐ ┌──────▼───────┐ ┌────────▼────────┐
@@ -30,6 +30,8 @@
            └────────────┘
 ```
 
+`feature:update` stands apart: it depends on no other module, and `app` alone uses it.
+
 **Architecture Pattern**: MVVM + Clean Architecture (interface-based DI)
 
 **Key Principles**:
@@ -44,7 +46,8 @@
 // app/TraceGlassApp.kt — Module registration order
 startKoin {
     modules(cameraModule, cvModule, sessionModule,
-            onboardingModule, tracingModule, timelapseModule)
+            onboardingModule, tracingModule, timelapseModule,
+            updateModule(installed))
 }
 ```
 
@@ -65,6 +68,10 @@ startKoin {
 | | `MediaCodecCompiler → TimelapseCompiler` | singleton |
 | | `MediaStoreVideoExporter → VideoExporter` | singleton |
 | | `IntentVideoSharer → VideoSharer` | singleton |
+| `updateModule` | `DataStoreUpdateRepository → UpdateRepository` | singleton |
+| | `GitHubLatestReleaseSource → LatestReleaseSource` | singleton |
+| | `UpdateChecker` | singleton |
+| | `UpdateViewModel` | viewModel |
 
 **Notable**: `FrameAnalyzer` is a **factory** (new instance per request) because it holds mutable state (`latestResult`, `snapshotCallback`).
 
@@ -150,6 +157,24 @@ MediaStoreVideoExporter.exportToGallery(videoFile, displayName)
 IntentVideoSharer.shareVideo(uri)
     │  ACTION_SEND, video/mp4, chooser dialog
 ```
+
+## 9b. Update Offer
+
+```
+MainActivity, on ON_START (start, and each return to the screen)
+    │  UpdateViewModel.onAppShown()
+    ▼
+UpdateChecker.versionToOffer()
+    │  no released version (debug, 0.1.0-dev), or "Later" within 7 days → nothing asked
+    │  asked within 24 h → the kept answer; else GitHubLatestReleaseSource, 30 s at most
+    │  any answer counts for the day: a refusal, or one longer than 1 MB or unreadable, offers nothing
+    │  no answer (no network, not in time) is silent and not kept: asked again the next time
+    │  a kept time in the future is ignored
+    ▼
+UpdateUiState.offeredVersion → UpdateBanner, where app/UpdateOffer.kt lets it show
+```
+
+**Where the banner shows** (`UpdateOffer.kt`): on the tracing screen while it is empty (camera allowed, no picture, no session, none waiting to be resumed), and in Settings unless a session runs. Settings opens only from a tracing screen that holds a picture, never from the empty screen. Someone who resumes the same picture at each start sees the offer there only, if they open Settings. Someone who never presses "Stop" is not told before they do.
 
 Section 10 is on its own page: [Testing Architecture](architecture-testing.md).
 
