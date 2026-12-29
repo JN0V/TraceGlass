@@ -31,7 +31,7 @@ GitHub Actions (`release.yml`):
 - Trigger: push to main that changes the app
 - Job `build`: next version → Gradle wrapper validation → OpenCV SDK (SHA256 verified) → unit tests → release build, unsigned. No secret, no cache
 - Job `publish`: sign → check the certificate → publish `TraceGlass.apk`. Holds the key, runs nothing of the project
-- See the [Development Guide](development-guide.md#release)
+- See the [Development Guide](development-guide-release.md#release)
 
 ## 12. Security Measures
 
