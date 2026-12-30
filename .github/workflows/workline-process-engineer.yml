@@ -52,12 +52,13 @@ jobs:
           if [ -n "$dir" ] && [ -s "$wrote" ]; then
             { printf '\n### What it wrote\n\n'; sed 's/^/    /' "$wrote"; } >> "$GITHUB_STEP_SUMMARY"
           fi
-          # Only a note: nothing to open, the job apply is skipped.
-          if [ "$status" = 0 ] && [ "$(jq -r '."to-apply" // false' result.json)" = true ] && grep -q '^- issue:' "$wrote"; then
+          # Only a note: nothing to open, the job apply is skipped. The engine writes
+          # the file as JSON when its YAML would not read back.
+          if [ "$status" = 0 ] && [ "$(jq -r '."to-apply" // false' result.json)" = true ] && grep -Eq '^(- |    ")issue"?:' "$wrote"; then
             echo "run=$(basename "$dir")" >> "$GITHUB_OUTPUT"
           fi
-          # An agent that did not answer ends green: never taken for a quiet week.
-          jq -r '.findings[]? | select(.rule | startswith("agent-") or . == "intention-refused") | "::warning title=workline::no judgement today, not a quiet week: \(.rule): \(.message | gsub("[\r\n]+"; " "))"' result.json
+          # Nothing usable ends green: never taken for a quiet day, whose note says so.
+          jq -r 'select(."to-apply" | not) | "::warning title=workline::no judgement today, not a quiet day: \([.findings[]? | "\(.rule): \(.message)"] | join("; ") | gsub("[\r\n]+"; " "))"' result.json
           if [ "$status" = 3 ]; then
             echo "::warning title=workline::the agent could not be reached; the next day's run reads the same week"; exit 0
           fi
@@ -71,6 +72,7 @@ jobs:
         run: 'workline sample --tally workline-tally.jsonl || echo "workline: no tally kept"'
       - uses: actions/upload-artifact@v4
         if: success() || failure()
+        continue-on-error: true         # a tally lost never holds a proposal back
         with: {name: "workline-tally-propose-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 8}
 
   apply:
