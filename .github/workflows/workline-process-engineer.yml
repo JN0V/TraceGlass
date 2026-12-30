@@ -47,9 +47,17 @@ jobs:
           status=0
           workline run-role process-engineer --event schedule --forge github --ai claude --no-apply --summary workline-summary.md --json > result.json || status=$?
           [ ! -s workline-summary.md ] || cat workline-summary.md >> "$GITHUB_STEP_SUMMARY"
-          # A quiet week leaves nothing to apply: the job apply is skipped.
-          run=$(jq -r 'select(."to-apply") | ."run-dir" | split("/") | last' result.json)
-          [ "$status" != 0 ] || [ -z "$run" ] || echo "run=$run" >> "$GITHUB_OUTPUT"
+          # What it wrote, its note too: the note is said nowhere else.
+          dir=$(jq -r '."run-dir" // empty' result.json); wrote="$dir/out/intentions.yaml"
+          if [ -n "$dir" ] && [ -s "$wrote" ]; then
+            { printf '\n### What it wrote\n\n'; sed 's/^/    /' "$wrote"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Only a note: nothing to open, the job apply is skipped.
+          if [ "$status" = 0 ] && [ "$(jq -r '."to-apply" // false' result.json)" = true ] && grep -q '^- issue:' "$wrote"; then
+            echo "run=$(basename "$dir")" >> "$GITHUB_OUTPUT"
+          fi
+          # An agent that did not answer ends green: never taken for a quiet week.
+          jq -r '.findings[]? | select(.rule | startswith("agent-") or . == "intention-refused") | "::warning title=workline::no judgement today, not a quiet week: \(.rule): \(.message | gsub("[\r\n]+"; " "))"' result.json
           if [ "$status" = 3 ]; then
             echo "::warning title=workline::the agent could not be reached; the next day's run reads the same week"; exit 0
           fi
@@ -57,6 +65,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with: {name: workline-process-engineer, path: "result.json\n.workline-runs", include-hidden-files: true, retention-days: 30}
+      # What its calls spent, for the weekly sample's tokens.
+      - name: The run's tally
+        if: success() || failure()
+        run: 'workline sample --tally workline-tally.jsonl || echo "workline: no tally kept"'
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with: {name: "workline-tally-propose-${{ github.run_attempt }}", path: workline-tally.jsonl, if-no-files-found: ignore, retention-days: 8}
 
   apply:
     needs: propose
