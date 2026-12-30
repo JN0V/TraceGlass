@@ -1,14 +1,14 @@
-# The process engineer, once a day: it reads the last 7 days of this
+# The process engineer, twice a day: it reads the last 7 days of this
 # repository's CI runs and its open issues, and opens at most two issues on
-# what goes wrong in the line itself. A trial, watched for two weeks.
+# what goes wrong in the line itself. A trial, watched for one week.
 #
 # Jobs: propose (the agent's token, writes nothing), apply (the App's
 # token, no agent). Its engine is its own: the other workflows keep theirs.
 name: workline process engineer
 on:
-  # 03:41 UTC, after the nightly gardening. Off the hour: GitHub may drop a
+  # 03:41 UTC, after the nightly gardening, and 15:41. Off the hour: GitHub may drop a
   # run scheduled at its start, when busiest.
-  schedule: [{cron: "41 3 * * *"}]
+  schedule: [{cron: "41 3,15 * * *"}]
   workflow_dispatch:
 permissions: {}
 
@@ -60,7 +60,7 @@ jobs:
           # Nothing usable ends green: never taken for a quiet day, whose note says so.
           jq -r 'select(."to-apply" | not) | "::warning title=workline::no judgement today, not a quiet day: \([.findings[]? | "\(.rule): \(.message)"] | join("; ") | gsub("[\r\n]+"; " "))"' result.json
           if [ "$status" = 3 ]; then
-            echo "::warning title=workline::the agent could not be reached; the next day's run reads the same week"; exit 0
+            echo "::warning title=workline::the agent could not be reached; the next run reads the same week"; exit 0
           fi
           exit "$status"
       - uses: actions/upload-artifact@v4
