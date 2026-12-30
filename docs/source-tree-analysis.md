@@ -1,3 +1,6 @@
+<!-- workline
+weighed: f80ec0fc2a3b
+-->
 # TraceGlass — Source Tree Analysis
 
 > Generated: 2026-02-21
