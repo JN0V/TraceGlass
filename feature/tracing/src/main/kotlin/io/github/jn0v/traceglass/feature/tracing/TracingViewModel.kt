@@ -379,6 +379,8 @@ class TracingViewModel(
                 snapshotCount = 0
             )
         }
+        // The saved session no longer says a timelapse records
+        viewModelScope.launch { saveSession() }
 
         viewModelScope.launch(ioDispatcher) {
             val snapshotFiles = snapshotStorage?.getSnapshotFiles() ?: emptyList()
@@ -596,11 +598,15 @@ class TracingViewModel(
                             isTimelapsePaused = state == TimelapseState.PAUSED
                         )
                     }
+                    // Kept while it records, not only when the app leaves the screen:
+                    // the app can be stopped at once, by Android or by a crash.
+                    saveSession()
                 }
             }
             launch {
                 session.snapshotCount.collect { count ->
                     _uiState.update { it.copy(snapshotCount = count) }
+                    saveSession()
                 }
             }
         }
