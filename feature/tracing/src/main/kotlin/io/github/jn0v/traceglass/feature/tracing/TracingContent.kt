@@ -68,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -526,12 +527,20 @@ internal fun TracingContent(
             )
         }
 
+        // Clear of every button at the bottom (issue #105): above the lock button
+        // (84 dp + 48 dp high, then 8 dp), and between the bottom-left menu and the
+        // right-hand buttons (16 dp + 48 dp wide, then 8 dp, on each side).
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 80.dp)
+                .padding(
+                    start = SnackbarSideClearance,
+                    end = SnackbarSideClearance,
+                    bottom = SnackbarBottomClearance
+                )
+                .testTag(SNACKBAR_HOST_TAG)
         )
     }
 
@@ -541,6 +550,15 @@ internal fun TracingContent(
         }
     }
 }
+
+/** The message bar's test tag, for the tests of where it sits. */
+internal const val SNACKBAR_HOST_TAG = "tracing_snackbar_host"
+
+/** Lock button's bottom padding (84 dp) + its height (48 dp) + a gap of 8 dp. */
+private val SnackbarBottomClearance = 140.dp
+
+/** Bottom-left menu's padding (16 dp) + its buttons' width (48 dp) + a gap of 8 dp. */
+private val SnackbarSideClearance = 72.dp
 
 @Composable
 private fun TimelapseControls(

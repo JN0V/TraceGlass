@@ -12,7 +12,7 @@ Part of the [architecture reference](architecture.md).
 | MockK | Mocking (used sparingly — prefer fakes) |
 | kotlinx.coroutines.test | `runTest`, `TestDispatcher`, `advanceUntilIdle` |
 | Compose UI Test | `createComposeRule`, UI assertion |
-| Robolectric (JUnit 4) | Android's classes and screens on the JVM, in `app` and `feature:update`: `gradle/robolectric.gradle.kts` |
+| Robolectric (JUnit 4) | Android's classes and screens on the JVM, in `app`, `feature:tracing` and `feature:update`: `gradle/robolectric.gradle.kts` |
 
 ### 10.2 Test Doubles
 
