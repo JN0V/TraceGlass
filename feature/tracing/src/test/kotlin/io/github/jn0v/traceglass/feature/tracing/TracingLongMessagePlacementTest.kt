@@ -1,6 +1,7 @@
 package io.github.jn0v.traceglass.feature.tracing
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +18,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +40,9 @@ abstract class TracingLongMessagePlacementTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** The screen's layout direction: right to left puts the menu and the chips on the right. */
+    protected open val layoutDirection: LayoutDirection = LayoutDirection.Ltr
+
     private var picks by mutableIntStateOf(0)
     private val renderMatrix = mutableStateOf<FloatArray?>(null)
 
@@ -48,38 +54,40 @@ abstract class TracingLongMessagePlacementTest {
     private fun show() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            MaterialTheme {
-                TracingContent(
-                    cameraManager = TracingMessagePlacementTest.NoCamera,
-                    frameAnalyzer = null,
-                    isTorchOn = false,
-                    hasFlashlight = true,
-                    onToggleTorch = {},
-                    overlayImageUri = android.net.Uri.parse("file:///data/picture.jpg"),
-                    overlayOpacity = 0.5f,
-                    isOpacitySliderVisible = false,
-                    onToggleOpacitySlider = {},
-                    onOpacityChanged = {},
-                    colorTint = ColorTint.NONE,
-                    isInvertedMode = false,
-                    onColorTintChanged = {},
-                    onToggleInvertedMode = {},
-                    renderMatrixState = renderMatrix,
-                    onOverlayGesture = { _, _, _, _ -> },
-                    onSetViewDimensions = { _, _ -> },
-                    isSessionActive = false,
-                    keepScreenOn = false,
-                    areControlsVisible = true,
-                    onToggleSession = {},
-                    onToggleControlsVisibility = {},
-                    trackingState = TrackingState.INACTIVE,
-                    showBreakReminder = false,
-                    audioFeedbackEnabled = false,
-                    onBreakReminderDismissed = {},
-                    onNavigateToSettings = {},
-                    onPickImage = { picks++ },
-                    cameraError = error
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                MaterialTheme {
+                    TracingContent(
+                        cameraManager = TracingMessagePlacementTest.NoCamera,
+                        frameAnalyzer = null,
+                        isTorchOn = false,
+                        hasFlashlight = true,
+                        onToggleTorch = {},
+                        overlayImageUri = android.net.Uri.parse("file:///data/picture.jpg"),
+                        overlayOpacity = 0.5f,
+                        isOpacitySliderVisible = false,
+                        onToggleOpacitySlider = {},
+                        onOpacityChanged = {},
+                        colorTint = ColorTint.NONE,
+                        isInvertedMode = false,
+                        onColorTintChanged = {},
+                        onToggleInvertedMode = {},
+                        renderMatrixState = renderMatrix,
+                        onOverlayGesture = { _, _, _, _ -> },
+                        onSetViewDimensions = { _, _ -> },
+                        isSessionActive = false,
+                        keepScreenOn = false,
+                        areControlsVisible = true,
+                        onToggleSession = {},
+                        onToggleControlsVisibility = {},
+                        trackingState = TrackingState.INACTIVE,
+                        showBreakReminder = false,
+                        audioFeedbackEnabled = false,
+                        onBreakReminderDismissed = {},
+                        onNavigateToSettings = {},
+                        onPickImage = { picks++ },
+                        cameraError = error
+                    )
+                }
             }
         }
         rule.mainClock.advanceTimeBy(500)
@@ -132,3 +140,17 @@ class TracingLongMessageSmallPhoneTest : TracingLongMessagePlacementTest()
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w480dp-h320dp-land", fontScale = 2.0f)
 class TracingLongMessageSmallPhoneTurnedTest : TracingLongMessagePlacementTest()
+
+/** The size the issue was seen on, the font at twice its size, laid out right to left. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w320dp-h480dp-port", fontScale = 2.0f)
+class TracingLongMessageSmallPhoneRtlTest : TracingLongMessagePlacementTest() {
+    override val layoutDirection = LayoutDirection.Rtl
+}
+
+/** A small phone turned on its side, the font at twice its size, laid out right to left. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h320dp-land", fontScale = 2.0f)
+class TracingLongMessageSmallPhoneTurnedRtlTest : TracingLongMessagePlacementTest() {
+    override val layoutDirection = LayoutDirection.Rtl
+}

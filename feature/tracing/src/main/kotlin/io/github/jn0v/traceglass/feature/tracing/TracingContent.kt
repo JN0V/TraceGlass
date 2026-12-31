@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -582,10 +583,11 @@ private val SnackbarChipsGap = 8.dp
 private val SnackbarMinWidth = 200.dp
 
 /**
- * Places the message bar where it covers nothing (issue #105), trying in turn:
+ * Places the message bar where it covers nothing (issue #105), trying in turn (the menu and
+ * the chips on the start side: the left, or the right in a right-to-left layout):
  * 1. above the lock button, between the bottom-left menu and the opacity button, as on an
  *    upright phone, if it stays below the chips;
- * 2. the same height, right of the chips, as on a phone turned on its side;
+ * 2. the same height, beside the chips on their end side, as on a phone turned on its side;
  * 3. above the chips, as on a short window;
  * then, where the whole message fits in none of them, the text comes first: over the chips,
  * then over the opacity button, then down to the bottom, then the whole width above "Pick
@@ -610,13 +612,22 @@ private fun MessageBarPlacement(
 
         val top = statusBars.getTop(this)
         val bottom = height - navigationBars.getBottom(this)
-        val start = navigationBars.getLeft(this, layoutDirection)
-        val end = width - navigationBars.getRight(this, layoutDirection)
+        // The regions are laid out from the start side, where the menu and the chips sit
+        // (BottomStart, TopStart): on the left, or on the right in a right-to-left layout.
+        // placeRelative below mirrors them back there.
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val start = if (rtl) navigationBars.getRight(this, layoutDirection)
+            else navigationBars.getLeft(this, layoutDirection)
+        val end = width - if (rtl) navigationBars.getLeft(this, layoutDirection)
+            else navigationBars.getRight(this, layoutDirection)
         val bottomLimit = bottom - SnackbarBottomClearance.roundToPx()
         val left = start + SnackbarSideClearance.roundToPx()
         val right = end - SnackbarSideClearance.roundToPx()
         val gap = SnackbarChipsGap.roundToPx()
-        val chipsRect = chips()
+        // The chips' bounds are physical: from the start side, as the regions are.
+        val chipsRect = chips()?.let {
+            if (rtl) Rect(width - it.right, it.top, width - it.left, it.bottom) else it
+        }
 
         // The bar's height at a width: a copy of it, measured, never placed nor read out.
         var probes = 0
@@ -668,13 +679,14 @@ private fun MessageBarPlacement(
             placeables.forEach { placeable ->
                 val x = chosen.x0 + (chosen.x1 - chosen.x0 - placeable.width) / 2
                 val y = if (region == null) chosen.y0 else chosen.y1 - placeable.height
-                placeable.place(x, y)
+                placeable.placeRelative(x, y)
             }
         }
     }
 }
 
-/** A region the message bar may take: from [x0] to [x1] wide, from [y0] to [y1] high, in px. */
+/** A region the message bar may take: from [x0] to [x1] wide, from the start side, from [y0]
+ *  to [y1] high, in px. */
 private data class BarRegion(val x0: Int, val x1: Int, val y0: Int, val y1: Int)
 
 @Composable

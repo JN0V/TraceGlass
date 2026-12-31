@@ -3,6 +3,7 @@ package io.github.jn0v.traceglass.feature.tracing
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +29,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.LifecycleOwner
 import io.github.jn0v.traceglass.core.camera.CameraManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +57,9 @@ abstract class TracingMessagePlacementTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** The screen's layout direction: right to left puts the menu and the chips on the right. */
+    protected open val layoutDirection: LayoutDirection = LayoutDirection.Ltr
+
     private var picks by mutableIntStateOf(0)
     private var showUnreadable by mutableStateOf(false)
     private var unreadablePicks by mutableIntStateOf(0)
@@ -71,47 +77,49 @@ abstract class TracingMessagePlacementTest {
     private fun show(sessionActive: Boolean = false) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            MaterialTheme {
-                TracingContent(
-                    cameraManager = NoCamera,
-                    frameAnalyzer = null,
-                    isTorchOn = false,
-                    hasFlashlight = true,
-                    onToggleTorch = {},
-                    overlayImageUri = android.net.Uri.parse("file:///data/picture.jpg"),
-                    overlayOpacity = opacity,
-                    isOpacitySliderVisible = sliderVisible,
-                    onToggleOpacitySlider = { sliderVisible = !sliderVisible },
-                    onOpacityChanged = { opacity = it },
-                    colorTint = tint,
-                    isInvertedMode = false,
-                    onColorTintChanged = { tint = it },
-                    onToggleInvertedMode = {},
-                    renderMatrixState = renderMatrix,
-                    onOverlayGesture = { _, _, _, _ -> },
-                    onSetViewDimensions = { _, _ -> },
-                    isSessionActive = sessionActive,
-                    keepScreenOn = false,
-                    areControlsVisible = true,
-                    onToggleSession = {},
-                    onToggleControlsVisibility = {},
-                    trackingState = TrackingState.INACTIVE,
-                    showBreakReminder = false,
-                    audioFeedbackEnabled = false,
-                    onBreakReminderDismissed = {},
-                    onNavigateToSettings = {},
-                    // What the screen does with an unreadable pick: the view model counts it
-                    // and asks for the message (TracingViewModel.onImageUnreadable).
-                    onPickImage = {
-                        picks++
-                        showUnreadable = true
-                        unreadablePicks++
-                    },
-                    isOverlayLocked = locked,
-                    showImageUnreadableMessage = showUnreadable,
-                    imageUnreadablePicks = unreadablePicks,
-                    onImageUnreadableMessageShown = { showUnreadable = false }
-                )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                MaterialTheme {
+                    TracingContent(
+                        cameraManager = NoCamera,
+                        frameAnalyzer = null,
+                        isTorchOn = false,
+                        hasFlashlight = true,
+                        onToggleTorch = {},
+                        overlayImageUri = android.net.Uri.parse("file:///data/picture.jpg"),
+                        overlayOpacity = opacity,
+                        isOpacitySliderVisible = sliderVisible,
+                        onToggleOpacitySlider = { sliderVisible = !sliderVisible },
+                        onOpacityChanged = { opacity = it },
+                        colorTint = tint,
+                        isInvertedMode = false,
+                        onColorTintChanged = { tint = it },
+                        onToggleInvertedMode = {},
+                        renderMatrixState = renderMatrix,
+                        onOverlayGesture = { _, _, _, _ -> },
+                        onSetViewDimensions = { _, _ -> },
+                        isSessionActive = sessionActive,
+                        keepScreenOn = false,
+                        areControlsVisible = true,
+                        onToggleSession = {},
+                        onToggleControlsVisibility = {},
+                        trackingState = TrackingState.INACTIVE,
+                        showBreakReminder = false,
+                        audioFeedbackEnabled = false,
+                        onBreakReminderDismissed = {},
+                        onNavigateToSettings = {},
+                        // What the screen does with an unreadable pick: the view model counts it
+                        // and asks for the message (TracingViewModel.onImageUnreadable).
+                        onPickImage = {
+                            picks++
+                            showUnreadable = true
+                            unreadablePicks++
+                        },
+                        isOverlayLocked = locked,
+                        showImageUnreadableMessage = showUnreadable,
+                        imageUnreadablePicks = unreadablePicks,
+                        onImageUnreadableMessageShown = { showUnreadable = false }
+                    )
+                }
             }
         }
         rule.mainClock.advanceTimeBy(500)
@@ -211,7 +219,22 @@ abstract class TracingMessagePlacementTest {
 
         val slider = rule.onNodeWithContentDescription("Overlay opacity", substring = true)
         slider.assertIsDisplayed()
-        assertClear("the opacity slider", slider)
+        // The slider is turned upright by a layer: its bounds with that turn applied, where
+        // getUnclippedBoundsInRoot adds its unturned size to its turned corner.
+        val node = slider.fetchSemanticsNode()
+        val density = node.layoutInfo.density.density
+        val turned = node.boundsInRoot
+        val sliderBounds = DpRect(
+            androidx.compose.ui.unit.Dp(turned.left / density),
+            androidx.compose.ui.unit.Dp(turned.top / density),
+            androidx.compose.ui.unit.Dp(turned.right / density),
+            androidx.compose.ui.unit.Dp(turned.bottom / density)
+        )
+        assertTrue("the slider is upright: $sliderBounds",
+            sliderBounds.bottom - sliderBounds.top > sliderBounds.right - sliderBounds.left)
+        val bar = messageBounds()
+        assertTrue("the message $bar covers the opacity slider at $sliderBounds",
+            !overlaps(bar, sliderBounds))
         assertNoButtonUnderTheMessage()
     }
 
@@ -386,3 +409,27 @@ class TracingMessagePlacementTurned780FullTest : TracingMessagePlacementTest() {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w480dp-h320dp-land")
 class TracingMessagePlacementTurnedSmallFullTest : TracingMessagePlacementTest()
+
+/** The size the issue was seen on, laid out right to left: the menu sits on the right. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w320dp-h480dp-port")
+class TracingMessagePlacementSmallPhoneRtlTest : TracingMessagePlacementTest() {
+    override val layoutDirection = LayoutDirection.Rtl
+}
+
+/** A phone turned on its side, 780 x 360, laid out right to left: the chips sit on the right. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w780dp-h360dp-land")
+class TracingMessagePlacementTurned780RtlTest : TracingMessagePlacementTest() {
+    override val layoutDirection = LayoutDirection.Rtl
+
+    @Test
+    fun theSpaceAboveTheChipsStaysFree() = assertTheSpaceAboveTheChipsIsFree()
+}
+
+/** A small phone turned on its side, 480 x 320, laid out right to left. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h272dp-land")
+class TracingMessagePlacementTurnedSmallRtlTest : TracingMessagePlacementTest() {
+    override val layoutDirection = LayoutDirection.Rtl
+}
