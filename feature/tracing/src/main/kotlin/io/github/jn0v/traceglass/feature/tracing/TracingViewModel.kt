@@ -391,7 +391,7 @@ class TracingViewModel(
     private fun compileTimelapse(snapshotFiles: List<java.io.File>) {
         if (_uiState.value.isCompiling) return
         val compiler = timelapseCompiler ?: return
-        val outputFile = java.io.File(cacheDir, "timelapse_output.mp4")
+        val outputFile = java.io.File(cacheDir, COMPILED_VIDEO_NAME)
 
         _uiState.update { it.copy(isCompiling = true, compilationProgress = 0f, compilationError = null) }
 
@@ -410,6 +410,8 @@ class TracingViewModel(
                         android.util.Log.w("TracingViewModel",
                             "Timelapse compiled with ${result.skippedFrames} skipped frame(s)")
                     }
+                    // No choice made yet: kept on disk, so a next start offers it again
+                    markVideoUnchosen(true)
                     _uiState.update {
                         it.copy(
                             isCompiling = false,
@@ -479,6 +481,7 @@ class TracingViewModel(
                             showPostCompilationDialog = false
                         )
                     }
+                    markVideoUnchosen(false)
                     cleanupTempFiles()
                     if (shareAfter) {
                         val sharer = videoSharer ?: return@launch
@@ -510,10 +513,51 @@ class TracingViewModel(
             )
         }
         viewModelScope.launch(ioDispatcher) {
+            markVideoUnchosen(false)
             if (videoPath != null) {
                 java.io.File(videoPath).delete()
             }
             cleanupTempFiles()
+        }
+    }
+
+    /**
+     * Keeps on disk whether the compiled video waits for a choice (save, share or discard),
+     * as a marker file beside it: the process can end with "Timelapse ready!" on screen.
+     */
+    private fun markVideoUnchosen(unchosen: Boolean) {
+        val dir = cacheDir ?: return
+        val marker = java.io.File(dir, UNCHOSEN_VIDEO_MARKER)
+        try {
+            if (unchosen) marker.writeText(COMPILED_VIDEO_NAME) else marker.delete()
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("TracingViewModel", "Could not record the compiled video's state", e)
+        }
+    }
+
+    /**
+     * A video compiled in an earlier run, with no choice made before the app ended:
+     * "Timelapse ready!" again, on that very file. Nothing is deleted.
+     */
+    private suspend fun offerUnchosenVideo() {
+        val dir = cacheDir ?: return
+        if (videoExporter == null) return
+        val video = withContext(ioDispatcher) {
+            val marker = java.io.File(dir, UNCHOSEN_VIDEO_MARKER)
+            val video = java.io.File(dir, COMPILED_VIDEO_NAME)
+            when {
+                !marker.exists() -> null
+                video.isFile && video.length() > 0 -> video
+                else -> { marker.delete(); null }
+            }
+        } ?: return
+        _uiState.update {
+            if (it.showPostCompilationDialog || it.isCompiling) it
+            else it.copy(
+                compiledVideoPath = video.absolutePath,
+                exportedVideoUri = null,
+                showPostCompilationDialog = true
+            )
         }
     }
 
@@ -598,6 +642,7 @@ class TracingViewModel(
     suspend fun restoreSession() {
         if (!restoreState.compareAndSet(RestoreState.Idle, RestoreState.Loading)) return
         try {
+            offerUnchosenVideo()
             val data = sessionRepository.sessionData.first()
 
             if (!data.hasSavedOverlay) {
@@ -909,4 +954,9 @@ class TracingViewModel(
         )
     }
 
+    private companion object {
+        const val COMPILED_VIDEO_NAME = "timelapse_output.mp4"
+        /** Present while the compiled video waits for save, share or discard. */
+        const val UNCHOSEN_VIDEO_MARKER = "timelapse_output.unchosen"
+    }
 }
