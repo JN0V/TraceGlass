@@ -9,24 +9,31 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.lifecycle.LifecycleOwner
 import io.github.jn0v.traceglass.core.camera.CameraManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +46,7 @@ import org.robolectric.annotation.GraphicsMode
  * Issue #105: the unreadable-picture message must not cover "Pick reference image", nor any
  * other button at the bottom of the tracing screen. A picture is shown, so the bottom-left
  * menu, the lock button and "Start" are there; the flashlight makes the menu its tallest.
+ * Each size below runs every case; the turned phones' heights have the system bars taken off.
  */
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class TracingMessagePlacementTest {
@@ -52,6 +60,7 @@ abstract class TracingMessagePlacementTest {
     private var locked by mutableStateOf(false)
     private var sliderVisible by mutableStateOf(false)
     private var opacity by mutableFloatStateOf(0.5f)
+    private var tint by mutableStateOf(ColorTint.NONE)
 
     // Held by the test, not made during composition, so it is not made anew on recomposition.
     private val renderMatrix = mutableStateOf<FloatArray?>(null)
@@ -74,9 +83,9 @@ abstract class TracingMessagePlacementTest {
                     isOpacitySliderVisible = sliderVisible,
                     onToggleOpacitySlider = { sliderVisible = !sliderVisible },
                     onOpacityChanged = { opacity = it },
-                    colorTint = ColorTint.NONE,
+                    colorTint = tint,
                     isInvertedMode = false,
-                    onColorTintChanged = {},
+                    onColorTintChanged = { tint = it },
                     onToggleInvertedMode = {},
                     renderMatrixState = renderMatrix,
                     onOverlayGesture = { _, _, _, _ -> },
@@ -235,6 +244,30 @@ abstract class TracingMessagePlacementTest {
         assertEquals(2, picks)
     }
 
+    /** On a wide window, the bar sits beside the chips, not in the space above them. */
+    protected fun assertTheSpaceAboveTheChipsIsFree() {
+        show()
+        pickUnreadable()
+
+        val bar = messageBounds()
+        val chips = rule.onNodeWithText("Red").getUnclippedBoundsInRoot()
+        assertTrue("the message $bar is above the chips at $chips", bar.bottom > chips.top)
+    }
+
+    @Test
+    fun aTapLowOnAColourChipChangesTheTint() {
+        show()
+        pickUnreadable()
+
+        rule.onNodeWithText(message).assertIsDisplayed()
+        rule.onNodeWithText("Red").performTouchInput {
+            click(Offset(centerX, height * 0.9f))
+        }
+        settle(100)
+
+        assertEquals(ColorTint.RED, tint)
+    }
+
     @Test
     fun theWholeMessageIsVisibleAndCoversNoButtonWithTheMenuOpen() {
         show()
@@ -249,6 +282,7 @@ abstract class TracingMessagePlacementTest {
         assertTrue("the text is inside its bar", messageBounds().let {
             text.left >= it.left && text.top >= it.top && text.right <= it.right && text.bottom <= it.bottom
         })
+        assertNoTextCut(rule.onNode(textInTheBar(message), useUnmergedTree = true))
         assertNoButtonUnderTheMessage()
     }
 
@@ -273,7 +307,7 @@ abstract class TracingMessagePlacementTest {
         assertNoButtonUnderTheMessage()
     }
 
-    private object NoCamera : CameraManager {
+    internal object NoCamera : CameraManager {
         override val isCameraReady: StateFlow<Boolean> = MutableStateFlow(false)
         override val cameraError: StateFlow<String?> = MutableStateFlow(null)
         override fun bindPreview(
@@ -285,6 +319,21 @@ abstract class TracingMessagePlacementTest {
         override fun reapplyZoom() = Unit
         override fun close() = Unit
     }
+}
+
+/** The text [text] in the message bar itself, not in a copy measured for its size. */
+internal fun textInTheBar(text: String) =
+    hasText(text, substring = true) and hasAnyAncestor(hasTestTag(SNACKBAR_HOST_TAG))
+
+/** The text of [node] is laid out whole: no line is cut off by the room it is given. */
+internal fun assertNoTextCut(node: SemanticsNodeInteraction) {
+    val results = mutableListOf<TextLayoutResult>()
+    node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+    val layout = results.single()
+    assertFalse(
+        "the text is cut: ${layout.size.height} px shown of ${layout.multiParagraph.height} px",
+        layout.didOverflowHeight
+    )
 }
 
 /** The size the issue was seen on. */
@@ -306,3 +355,34 @@ class TracingMessagePlacementCommonPhoneTest : TracingMessagePlacementTest()
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w891dp-h411dp-land")
 class TracingMessagePlacementCommonPhoneTurnedTest : TracingMessagePlacementTest()
+
+/** A phone turned on its side, 780 x 360, less the status bar and the navigation bar. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w780dp-h312dp-land")
+class TracingMessagePlacementTurned780Test : TracingMessagePlacementTest() {
+    @Test
+    fun theSpaceAboveTheChipsStaysFree() = assertTheSpaceAboveTheChipsIsFree()
+}
+
+/** A phone turned on its side, 640 x 360, less the status bar and the navigation bar. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w640dp-h312dp-land")
+class TracingMessagePlacementTurned640Test : TracingMessagePlacementTest()
+
+/** A small phone turned on its side, 480 x 320, less the status bar and the navigation bar. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h272dp-land")
+class TracingMessagePlacementTurnedSmallTest : TracingMessagePlacementTest()
+
+/** A phone turned on its side, 780 x 360, the whole window. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w780dp-h360dp-land")
+class TracingMessagePlacementTurned780FullTest : TracingMessagePlacementTest() {
+    @Test
+    fun theSpaceAboveTheChipsStaysFree() = assertTheSpaceAboveTheChipsIsFree()
+}
+
+/** A small phone turned on its side, 480 x 320, the whole window. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w480dp-h320dp-land")
+class TracingMessagePlacementTurnedSmallFullTest : TracingMessagePlacementTest()
