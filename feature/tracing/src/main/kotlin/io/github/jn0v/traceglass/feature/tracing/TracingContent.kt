@@ -8,6 +8,9 @@ import android.view.WindowManager
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,6 +42,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -46,7 +51,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,6 +66,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -68,6 +82,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -158,6 +173,8 @@ internal fun TracingContent(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    // Where the visual mode chips sit, in the screen's box: the message bar keeps clear of them.
+    val visualModeBounds = remember { mutableStateOf<Rect?>(null) }
     val audioPlayer = remember { AudioFeedbackPlayer(context) }
     DisposableEffect(Unit) {
         onDispose { audioPlayer.release() }
@@ -426,6 +443,10 @@ internal fun TracingContent(
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .padding(start = 16.dp, top = 80.dp)
+                        .onGloballyPositioned { coordinates ->
+                            visualModeBounds.value = coordinates.parentLayoutCoordinates
+                                ?.localBoundingBoxOf(coordinates, clipBounds = false)
+                        }
                 )
 
                 // Lock button (Task 7) — above session FAB
@@ -526,12 +547,11 @@ internal fun TracingContent(
             )
         }
 
-        SnackbarHost(
+        // Clear of every button and of the chips (issue #105): see MessageBarPlacement.
+        val chipsShown = overlayImageUri != null && areControlsVisible
+        MessageBarPlacement(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 80.dp)
+            chips = { if (chipsShown) visualModeBounds.value else null }
         )
     }
 
@@ -541,6 +561,133 @@ internal fun TracingContent(
         }
     }
 }
+
+/** The message bar's test tag, for the tests of where it sits. */
+internal const val SNACKBAR_HOST_TAG = "tracing_snackbar_host"
+
+/** Lock button's bottom padding (84 dp) + its height (48 dp) + a gap of 8 dp. */
+private val SnackbarBottomClearance = 140.dp
+
+/** Bottom-left menu's padding (16 dp) + its buttons' width (48 dp) + a gap of 8 dp; the same
+ *  on the right, for the opacity button and its slider. */
+private val SnackbarSideClearance = 72.dp
+
+/** From the bottom to the top of "Pick reference image", the menu's last item: the menu's
+ *  padding (16 dp), its button (48 dp), a gap (8 dp) and the item (48 dp); then a gap of 8 dp. */
+private val PickImageClearance = 128.dp
+
+/** The space kept between the message bar and the chips. */
+private val SnackbarChipsGap = 8.dp
+
+/** Narrower than this, a bar beside the chips is not tried. */
+private val SnackbarMinWidth = 200.dp
+
+/**
+ * Places the message bar where it covers nothing (issue #105), trying in turn (the menu and
+ * the chips on the start side: the left, or the right in a right-to-left layout):
+ * 1. above the lock button, between the bottom-left menu and the opacity button, as on an
+ *    upright phone, if it stays below the chips;
+ * 2. the same height, beside the chips on their end side, as on a phone turned on its side;
+ * 3. above the chips, as on a short window;
+ * then, where the whole message fits in none of them, the text comes first: over the chips,
+ * then over the opacity button, then down to the bottom, then the whole width above "Pick
+ * reference image". It never covers that button, the one the issue is about.
+ */
+@Composable
+private fun MessageBarPlacement(
+    hostState: SnackbarHostState,
+    chips: () -> Rect?
+) {
+    val statusBars = WindowInsets.statusBars
+    val navigationBars = WindowInsets.navigationBars
+    // The message measured, held while its bar fades out, so the bar does not move then.
+    val current = hostState.currentSnackbarData
+    val held = remember { mutableStateOf<SnackbarData?>(null) }
+    SideEffect { if (current != null) held.value = current }
+    val measured = current ?: held.value
+
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+
+        val top = statusBars.getTop(this)
+        val bottom = height - navigationBars.getBottom(this)
+        // The regions are laid out from the start side, where the menu and the chips sit
+        // (BottomStart, TopStart): on the left, or on the right in a right-to-left layout.
+        // placeRelative below mirrors them back there.
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val start = if (rtl) navigationBars.getRight(this, layoutDirection)
+            else navigationBars.getLeft(this, layoutDirection)
+        val end = width - if (rtl) navigationBars.getLeft(this, layoutDirection)
+            else navigationBars.getRight(this, layoutDirection)
+        val bottomLimit = bottom - SnackbarBottomClearance.roundToPx()
+        val left = start + SnackbarSideClearance.roundToPx()
+        val right = end - SnackbarSideClearance.roundToPx()
+        val gap = SnackbarChipsGap.roundToPx()
+        // The chips' bounds are physical: from the start side, as the regions are.
+        val chipsRect = chips()?.let {
+            if (rtl) Rect(width - it.right, it.top, width - it.left, it.bottom) else it
+        }
+
+        // The bar's height at a width: a copy of it, measured, never placed nor read out.
+        var probes = 0
+        fun heightAt(barWidth: Int): Int {
+            val data = measured ?: return 0
+            return subcompose("probe${probes++}") {
+                Snackbar(data, modifier = Modifier.clearAndSetSemantics {})
+            }.maxOfOrNull { it.measure(Constraints(maxWidth = barWidth)).height } ?: 0
+        }
+
+        fun fits(r: BarRegion): Boolean {
+            val w = r.x1 - r.x0
+            return w > 0 && r.y1 > r.y0 && heightAt(w) <= r.y1 - r.y0
+        }
+
+        val regions = buildList {
+            val belowChips = chipsRect?.let { it.bottom.roundToInt() + gap } ?: top
+            add(BarRegion(left, right, maxOf(top, belowChips), bottomLimit))
+            if (chipsRect != null) {
+                val besideChips = chipsRect.right.roundToInt() + gap
+                if (right - besideChips >= SnackbarMinWidth.roundToPx()) {
+                    add(BarRegion(besideChips, right, top, bottomLimit))
+                }
+                add(BarRegion(left, right, top, chipsRect.top.roundToInt() - gap))
+            }
+            // The text first: over the chips, then the opacity button.
+            add(BarRegion(left, right, top, bottomLimit))
+            add(BarRegion(left, end, top, bottomLimit))
+        }
+        // Then down to the bottom, still right of the menu; then the whole width, above
+        // "Pick reference image". Both start at the top: they cover the fewest buttons there.
+        val lastRegions = listOf(
+            BarRegion(left, end, top, bottom),
+            BarRegion(start, end, top, bottom - PickImageClearance.roundToPx())
+        )
+        val region = regions.firstOrNull(::fits)
+        val chosen = region ?: lastRegions.firstOrNull(::fits) ?: lastRegions.first()
+        val placeables = subcompose("bar") {
+            SnackbarHost(hostState = hostState, modifier = Modifier.testTag(SNACKBAR_HOST_TAG))
+        }.map {
+            it.measure(
+                Constraints(
+                    maxWidth = maxOf(0, chosen.x1 - chosen.x0),
+                    maxHeight = maxOf(0, chosen.y1 - chosen.y0)
+                )
+            )
+        }
+        layout(width, height) {
+            placeables.forEach { placeable ->
+                val x = chosen.x0 + (chosen.x1 - chosen.x0 - placeable.width) / 2
+                val y = if (region == null) chosen.y0 else chosen.y1 - placeable.height
+                placeable.placeRelative(x, y)
+            }
+        }
+    }
+}
+
+/** A region the message bar may take: from [x0] to [x1] wide, from the start side, from [y0]
+ *  to [y1] high, in px. */
+private data class BarRegion(val x0: Int, val x1: Int, val y0: Int, val y1: Int)
 
 @Composable
 private fun TimelapseControls(

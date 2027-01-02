@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+apply(from = rootProject.file("gradle/robolectric.gradle.kts"))
+
 android {
     namespace = "io.github.jn0v.traceglass.feature.tracing"
 
@@ -13,6 +15,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
