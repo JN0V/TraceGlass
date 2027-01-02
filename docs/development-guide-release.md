@@ -7,11 +7,13 @@ Part of the [Development Guide](development-guide.md).
 
 Nobody pushes a tag: each push to `main` that changes the app publishes a [pre-release](https://github.com/JN0V/TraceGlass/releases) holding `TraceGlass.apk`. The app does not offer it yet.
 
-To offer one, with all the changes before it, make it the latest release:
+To offer one, with all the changes before it, make the newest one the latest release, `vX.Y.Z` being its tag:
 
 ```bash
-gh release edit v1.2.3 --prerelease=false --latest
+gh release edit vX.Y.Z --prerelease=false --latest
 ```
+
+Its notes list only the changes since the test version before it: write them again from the last version offered.
 
 - **What publishes**: `app/`, `core/`, `feature/` and the Gradle files, without the tests. Docs, `_bmad-output/`, `.workline/` and the workflows publish nothing. By hand: run the workflow **Release** on `main`.
 - **Version**: one patch above the newest release, pre-releases included (`v1.0.99` gives `v1.1.0`), and `v1.0.0` when there is none. The version code is `major * 10000 + minor * 100 + patch`.

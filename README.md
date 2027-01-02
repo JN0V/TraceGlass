@@ -46,7 +46,7 @@ A debug build, or one made without a release version, never asks.
 
 On a phone with Android 12 or later:
 
-1. Download [TraceGlass.apk](https://github.com/JN0V/TraceGlass/releases/latest/download/TraceGlass.apk), the latest [release](https://github.com/JN0V/TraceGlass/releases).
+1. Download [TraceGlass.apk](https://github.com/JN0V/TraceGlass/releases/latest/download/TraceGlass.apk), the latest [release](https://github.com/JN0V/TraceGlass/releases/latest).
 2. Open the downloaded file. The first time, Android asks to allow your browser to install apps: allow it.
 3. Tap **Install**.
 
