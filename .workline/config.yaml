@@ -54,8 +54,8 @@ routing:
 # required checks pass; so does a reproduced bug's fix, with no finding
 # open that blocks or is Important. A feature, a task, any other pull
 # request and a file CODEOWNERS lists wait for the owner's label
-# workline:accepted. A merge that changes the app publishes it: release.yml
-# builds, signs and releases the APK on each such push to main.
+# workline:accepted. A merge that changes the app makes a pre-release, which
+# the app does not offer until the owner makes it the latest (release.yml).
 merge: {autonomy: normal}
 # Each role's autonomy unless it sets its own: the product owner acts on an
 # issue (ready, split, close) and a question waits 24 h, as the other
