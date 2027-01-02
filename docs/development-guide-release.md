@@ -5,10 +5,16 @@ reader: 4f8f8b032e09
 
 Part of the [Development Guide](development-guide.md).
 
-Nobody pushes a tag: each push to `main` that changes the app publishes a [release](https://github.com/JN0V/TraceGlass/releases) holding `TraceGlass.apk`.
+Nobody pushes a tag: each push to `main` that changes the app publishes a [pre-release](https://github.com/JN0V/TraceGlass/releases) holding `TraceGlass.apk`. The app does not offer it yet.
+
+To offer one, with all the changes before it, make it the latest release:
+
+```bash
+gh release edit v1.2.3 --prerelease=false --latest
+```
 
 - **What publishes**: `app/`, `core/`, `feature/` and the Gradle files, without the tests. Docs, `_bmad-output/`, `.workline/` and the workflows publish nothing. By hand: run the workflow **Release** on `main`.
-- **Version**: one patch above the last release (`v1.0.99` gives `v1.1.0`), and `v1.0.0` when there is none. The version code is `major * 10000 + minor * 100 + patch`.
+- **Version**: one patch above the newest release, pre-releases included (`v1.0.99` gives `v1.1.0`), and `v1.0.0` when there is none. The version code is `major * 10000 + minor * 100 + patch`.
 - **Job `build`**: runs the unit tests and builds the APK, unsigned. It reads no secret and no cache.
 - **Job `publish`**: signs the APK, checks its certificate and publishes it. It runs nothing of the project.
 
@@ -34,7 +40,7 @@ keytool -exportcert -keystore release.jks -alias <alias> | sha256sum   # its cer
 
 Keep a copy of the keystore: a phone refuses an update signed with another key.
 
-Never delete a published release nor its tag: the next version is counted from the last release. To withdraw a bad one, publish a newer one.
+Never delete a published release nor its tag: the next version is counted from the newest one. To withdraw a bad one already offered, make a newer one the latest.
 
 To build the release APK yourself (minified, shrunk, unsigned, for phones only):
 
